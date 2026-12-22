@@ -147,8 +147,12 @@ async def load_provider_models(provider, key):
                     break
                 params = {"pageSize": 1000, "pageToken": token}
         return models, 200
-    if provider == "openai":
-        url = "https://api.openai.com/v1/models"
+    if provider in {"openai", "deepseek"}:
+        url = (
+            "https://api.deepseek.com/models"
+            if provider == "deepseek"
+            else "https://api.openai.com/v1/models"
+        )
         headers = {"Authorization": f"Bearer {key}"}
         async with httpx.AsyncClient(timeout=20) as client:
             response = await client.get(url, headers=headers)
@@ -168,6 +172,8 @@ async def check_provider_key(provider, model=None, required_methods=None):
         key = os.getenv("OPENAI_API_KEY", "")
     elif provider == "gemini":
         key = os.getenv("GEMINI_API_KEY", "")
+    elif provider == "deepseek":
+        key = os.getenv("DEEPSEEK_API_KEY", "")
     else:
         return False, f"unsupported provider {provider}"
     if not key:
@@ -207,11 +213,12 @@ async def check_provider_key(provider, model=None, required_methods=None):
 
 
 async def check_provider(settings):
-    model = (
-        settings.gemini_model
-        if settings.provider == "gemini"
-        else settings.openai_model
-    )
+    if settings.provider == "gemini":
+        model = settings.gemini_model
+    elif settings.provider == "deepseek":
+        model = settings.deepseek_model
+    else:
+        model = settings.openai_model
     required = ["generateContent"] if settings.provider == "gemini" else None
     return await check_provider_key(
         settings.provider, model=model, required_methods=required

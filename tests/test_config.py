@@ -63,6 +63,24 @@ def test_embedding_provider_defaults_follow_llm_provider(monkeypatch):
     assert settings.embedding_model == "text-embedding-3-small"
 
 
+def test_deepseek_provider_uses_configured_model_and_needs_embedding_provider(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "deepseek")
+    for name in (
+        "DEEPSEEK_MODEL",
+        "COPILOT_EMBEDDING_PROVIDER",
+        "COPILOT_EMBEDDING_MODEL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(ValueError, match="embedding provider"):
+        Settings.env()
+    monkeypatch.setenv("COPILOT_EMBEDDING_PROVIDER", "gemini")
+    settings = Settings.env()
+    assert settings.provider == "deepseek"
+    assert settings.deepseek_model == "deepseek-flash"
+    assert settings.embedding_provider == "gemini"
+    assert settings.embedding_model == "gemini-embedding-001"
+
+
 def test_embedding_config_override_and_validation(monkeypatch):
     monkeypatch.setenv("COPILOT_EMBEDDING_PROVIDER", "openai")
     monkeypatch.setenv("COPILOT_EMBEDDING_MODEL", "custom-embedding")

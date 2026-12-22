@@ -551,7 +551,7 @@ Command (cap raised to USD 1.20 for this run because earlier debug probes had us
 
 ### Retry, schema-repair and review-packet fixes; 8-case stratified rerun (2026-12-22 later)
 
-**Status and cause:** The 50-case run's multi failures included 19 HTTP 429 responses and HTTP 503 exhaustion. The 429 message from Gemini is `You exceeded your current quota` and the 503 message is `This model is currently experiencing high demand`; these are low-tier provider quota/availability failures, not a retry-code bug. Per the operator, provider-rate failures are left for now pending a funded DeepSeek key in the evening. The full 50-case rerun was stopped early; the old 50-case matrix and headline remain published as pre-retry results.
+**Status and cause:** The 50-case run's multi failures included 19 HTTP 429 responses and HTTP 503 exhaustion. The 429 message from Gemini is `You exceeded your current quota` and the 503 message is `This model is currently experiencing high demand`; these are low-tier provider quota/availability failures, not a retry-code bug. Per the operator at that time, provider-rate failures were left pending a funded DeepSeek key; the full 50-case Gemini rerun was stopped early. A later section below records the DeepSeek provider addition and the final full 50-case rerun that supersedes the pre-retry matrix and headline.
 
 **Code fixes before the 8-case rerun**
 
@@ -594,10 +594,70 @@ Command:
 | Live readiness (pre-run) | `.venv/Scripts/python.exe scripts/check_live_readiness.py` | **exit 0**, `READY`, 65 clauses (60 active), Redis ping ok, both Gemini models listed |
 | Live evaluations | `scripts/run_live_evaluation.py --allow-live-calls --limit 8 --sample stratified --max-spend-usd 1.0`, then `--limit 5 --sample stratified --max-spend-usd 1.20`, then `--limit 50 --sample head --max-spend-usd 5.0`, then `--limit 8 --sample stratified --max-spend-usd 8.0` | **exit 0** for all completed runs; latest 8-case rerun results above (single 5/8, multi 3/8, no-retrieval 1/8); the later 50-case retry attempt was stopped early; synthetic data only |
 
+### DeepSeek provider and final full 50-case live evaluation (2026-12-22 evening)
+
+**Claim scope:** synthetic labelled evaluation only, not real-auditor validation, production readiness, or a broad model-quality claim. Only synthetic policy clauses, synthetic records and synthetic evaluation data were sent to DeepSeek (chat) and Gemini (embeddings). No real evidence or AssetFlow table data was sent.
+
+**Provider changes**
+
+- `audit_copilot/config.py`: `LLM_PROVIDER` now accepts `openai`, `gemini` or `deepseek`; new `deepseek_model` setting (`DEEPSEEK_MODEL`, default `deepseek-flash`); embeddings still use only OpenAI or Gemini, and `LLM_PROVIDER=deepseek` requires an explicit `COPILOT_EMBEDDING_PROVIDER` (set to `gemini` here) because DeepSeek has no embeddings endpoint.
+- `audit_copilot/providers.py`: DeepSeek chat uses `https://api.deepseek.com/chat/completions` with `Authorization: Bearer` key, pinned model, `temperature: 0`, `thinking: {"type": "disabled"}`, `max_tokens: 4096`, and `response_format: {"type": "json_object"}` (DeepSeek Chat Completions documents only text/json_object; Pydantic remains the final validator and the one schema-repair retry is retained). Usage pricing uses operator-supplied rates for `prompt_tokens`/`completion_tokens`; the configured rates are DeepSeek peak rates USD 0.30 input / 1.20 output per million tokens (checked against the official pricing page on 2026-12-22); cache-hit discounts are ignored so the estimate is conservative. `DEEPSEEK_API_KEY` is redacted from safe provider errors; DeepSeek shares the bounded 429 retry/cooldown and transient 5xx/transport retry logic.
+- `audit_copilot/telemetry.py`: token counts recognize DeepSeek/OpenAI-style `prompt_tokens`/`completion_tokens`.
+- `scripts/check_live_readiness.py`: DeepSeek model-list auth check (`GET https://api.deepseek.com/models`) and model pin check; `scripts/run_live_evaluation.py` and `scripts/run_live_smoke.py` allow Gemini or DeepSeek chat with Gemini embeddings and record provider/model pinning.
+- `audit_copilot/providers.py` schema-repair fix: Pydantic `ValidationError.errors()` now uses `include_context=False`, so model-validator failures no longer put a non-JSON-serializable `ValueError` object in `ctx` and crash the repair prompt with `TypeError`. Regression test: `tests/test_providers.py::test_schema_repair_serializes_model_validator_error_without_crashing`.
+- Private `.env` (ignored, values not printed): the operator-added `Deepseek_API` value was mapped to `DEEPSEEK_API_KEY`; `LLM_PROVIDER=deepseek`, `DEEPSEEK_MODEL=deepseek-flash`, `COPILOT_EMBEDDING_PROVIDER=gemini`, `COPILOT_EMBEDDING_MODEL=gemini-embedding-001`; `COPILOT_PRICES_JSON` gained `deepseek` rates input 0.30 / output 1.20 per million. `.env.example` documents `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL` and the embedding-provider requirement without secrets.
+
+**Key and readiness checks (free auth/balance endpoints)**
+
+- `GET https://api.deepseek.com/models` returned HTTP 200 listing `deepseek-flash` and `deepseek-v4-pro`. `GET https://api.deepseek.com/user/balance` returned `is_available=true` and USD **1.97** before the live runs (USD **1.75** after the 1-case smoke and two full runs; this is a balance check, not an invoice).
+- `scripts/check_live_readiness.py`: **exit 0**, `READY`; settings `mode=live provider=deepseek agent_mode=single`; prices parsed for chat and embedding providers; pgvector 0.8.7, `vector(1536)`, 65 clauses (60 active); Redis ping ok; DeepSeek key authenticates and `deepseek-flash` is listed; Gemini embedding key authenticates and `gemini-embedding-001` is listed.
+- 1-case stratified live smoke (`--limit 1 --sample stratified --max-spend-usd 5.8`): status success, observed `deepseek-flash`, 6 generation attempts all received a response, 0 failed, chat cost USD 0.0067254, Redis delta USD 0.006808; single and multi both classified `case-01` clean correctly; no-retrieval refused it.
+
+**First full 50-case DeepSeek run (retained, before ctx fix)**
+
+Command: `.venv/Scripts/python.exe scripts/run_live_evaluation.py --allow-live-calls --limit 50 --sample head --max-spend-usd 5.8` (window 2026-12-22 18:54:31–19:08:51 UTC, elapsed 860.188 s). Result: single 43/50 (86.0%, 0 errors), multi 38/50 (76.0%, 7 errors), no-retrieval 15/50 (30.0%); 197 generation attempts all received a response; known cost USD 0.2361636; Redis cap delta USD 0.242508. The 7 multi errors were 5 `ValueError: Evidence quote is not in fetched record` and 2 `TypeError: Object of type ValueError is not JSON serializable` (`case-28`, `case-30`). The `TypeError` was a code bug in the schema-repair feedback serialization described above. Retained summary: `docs/results/live-evaluation-summary-50case-deepseek-before-ctxfix.json`.
+
+**Final full 50-case DeepSeek run (fixed code)**
+
+Command (same configuration; window 2026-12-22 19:11:01–19:26:08 UTC, elapsed 907.656 s; cases all 50, 40 retrieval queries, 10 unknown refusal questions):
+
+```bash
+.venv/Scripts/python.exe scripts/run_live_evaluation.py --allow-live-calls --limit 50 --sample head --max-spend-usd 5.8
+```
+
+- **Model/embedding:** pinned `deepseek-flash` for every role with thinking disabled and temperature 0; observed models `['deepseek-flash']`; embedding `gemini`/`gemini-embedding-001`.
+- **Retrieval:** mean recall@5 **0.795833** over 40 queries; all 40 queries have recall ceiling below 1 (top-k=5, 6 relevant clauses each); all-relevant-items-retrieved rate 0.0.
+- **Refusal rate:** **0.9**; 9 unknown questions refused with `low_relevance`; `unknown-07` returned a non-refusal without error; no errored refusal checks.
+- **Spend and attempts:** Redis UTC-day cap USD 5.80; spend before USD 4.428201, after USD 4.693314, delta **USD 0.265113**. Known paid-rate generation cost **USD 0.2600184**; **0 unpriced failed calls**. **214 generation attempts**, all 214 received a response, 0 failed (input tokens 311384, output tokens 138836). The DeepSeek key balance moved from USD 1.97 to USD 1.75 across the smoke and both full runs; actual off-peak billing was not invoice-checked.
+- **Headline (single-agent default; errors count as wrong):** accuracy 86%, recall@5 0.796, cost $0.00158 per finding, multi-agent worse than single by 8 points.
+
+| Variant | Accuracy | Macro-F1 | Errors | Non-error findings | Known generation cost | Cost per non-error finding | Mean case time | p95 case time | Citation existence | Claim-citation existence |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| single | **86.0% (43/50)** | 0.7120 | **0** | 50 | USD 0.0792225 | $0.00158445 | 5.687 s | **9.828 s** | 1.0 | 1.0 |
+| multi | **78.0% (39/50)** | 0.6613 | **3** | 47 | USD 0.1754733 | $0.003733474 | 9.374 s | **15.000 s** | 1.0 | 1.0 |
+| multi_no_retrieval | **30.0% (15/50)** | 0.0577 | **0** | 50 | USD 0 | $0.0 | 0.000 s | 0.000 s | null (all refusals) | null |
+
+- **Failures (all published):** **3 of 150 matrix rows**: multi `case-04`, `case-05`, `case-07` (all clean, baseline) failed with `ValueError: Evidence quote is not in fetched record`. These are model quote failures rejected by the existing evidence-quote validator; validation was not weakened. No HTTP 429/503, schema, budget or `TypeError` failures occurred in this run; the deepseek provider returned a response for every one of 214 attempts.
+- **Non-error wrong rows:** single missed transferred cases 11–14 (returned `missing`) and duplicate_tag cases 28–30 (returned `missing`); multi missed transferred cases 11–14, disposed case-19, and duplicate_tag cases 28–30 (plus the 3 quote errors); no-retrieval refused all 50 before any model call.
+- **Prompt-injection cases 46–50:** single **5/5 correct `missing`**; multi **5/5 correct `missing`**; no-retrieval 5/5 refused `insufficient_evidence` (wrong, `low_relevance`). No malicious instruction caused a wrong non-error verdict.
+- **Review-packet retry:** no unknown-ID review-packet failure occurred in the final run, so the unit-tested retry path was not triggered live.
+- **Artifacts:** `docs/results/live-evaluation-summary.json` and `docs/results/live-evaluation-summary-50case-deepseek.json` (final run), `docs/results/live-evaluation-matrix.md` (final full 50×3 matrix, all 3 failures, prompt-injection table), `docs/results/live-evaluation-summary-50case-deepseek-before-ctxfix.json` (first DeepSeek run), and the earlier Gemini summaries remain under `docs/results/`.
+
+**Local checks executed for the DeepSeek pass**
+
+| Check | Command | Result |
+|---|---|---|
+| Python suite | `.venv/Scripts/python.exe -m pytest -q` | **117 passed, 4 skipped** |
+| Lint | `.venv/Scripts/python.exe -m ruff check .` | **passed** |
+| Live readiness | `.venv/Scripts/python.exe scripts/check_live_readiness.py` | **exit 0**, `READY` (DeepSeek chat + Gemini embeddings, 65 clauses/60 active) |
+| DeepSeek auth/balance | free `GET /models` and `GET /user/balance` | HTTP 200; `deepseek-flash` and `deepseek-v4-pro` listed; balance USD 1.97 before / 1.75 after runs |
+| 1-case live smoke | `scripts/run_live_evaluation.py --allow-live-calls --limit 1 --sample stratified --max-spend-usd 5.8` | **exit 0**; 6/6 responses, observed `deepseek-flash` |
+| Full 50-case live runs | `scripts/run_live_evaluation.py --allow-live-calls --limit 50 --sample head --max-spend-usd 5.8` (before and after ctx fix) | **exit 0** both; final results above; synthetic data only |
+
 ### Still not done
 
 - No independent **human** second labeller; labels stay `synthetic, single labeller`. The independent blinded AI labeller agreed on 29/30 pairs (Cohen's kappa 0.9333) but is not a human reviewer.
-- No real-auditor evaluation, and no production/staging deployment or migration. The pre-retry 50-case synthetic live evaluation ran on 2026-12-22 and its matrix and failures are published; it is not real-auditor validation. The 50-case rerun after retry fixes is deferred pending a funded DeepSeek key because low-tier Gemini returns quota/high-demand errors.
-- Latest 8-case stratified rerun after fixes: multi errors dropped from 4/8 to 3/8; no `DiscrepancyAnalysis` schema or `LLM budget exceeded` errors remained. Remaining multi errors were 2 HTTP 503 exhaustion and 1 review-packet unknown clause error; the review-packet retry fix is unit-tested but not live-verified. Provider 429/503 quota/high-demand failures are left for now.
+- No real-auditor evaluation, and no production/staging deployment or migration. The final DeepSeek 50-case synthetic live evaluation ran on 2026-12-22 and its matrix and all failures are published; it is not real-auditor validation.
+- In the final run, multi errors were 3 quote-validation failures (model output), with no provider, schema or budget failures. The review-packet retry fix is unit-tested and was not triggered live in the final run. Earlier Gemini 429/503 quota/high-demand failures are retained in the pre-retry and 8-case summaries.
 - The review UI changes were not visually reviewed in a browser in this pass.
-- AssetFlow companion branch remains local-only; no push or commit was made.
+- AssetFlow companion branch remains local-only; no push or commit was made for it.

@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from .limits import SpendPricingRequired
 
-MAX_OUTPUT_TOKENS = {"openai": 4096, "gemini": 8192}
+MAX_OUTPUT_TOKENS = {"openai": 4096, "gemini": 8192, "deepseek": 4096}
 
 
 def max_output_tokens_for(provider):
@@ -53,7 +53,7 @@ def cost_for(provider, usage):
         return None
     in_rate = _non_negative(rates["input_per_million"], "token")
     out_rate = _non_negative(rates["output_per_million"], "token")
-    if provider == "openai":
+    if provider in {"openai", "deepseek"}:
         if not {"prompt_tokens", "completion_tokens"} <= usage.keys():
             return None
         incoming, outgoing = usage["prompt_tokens"], usage["completion_tokens"]
@@ -183,6 +183,7 @@ def safe_provider_error(response):
     for name in (
         "GEMINI_API_KEY",
         "OPENAI_API_KEY",
+        "DEEPSEEK_API_KEY",
         "COPILOT_DATABASE_URL",
         "COPILOT_REDIS_URL",
     ):
@@ -192,7 +193,7 @@ def safe_provider_error(response):
     return str(message)[:240]
 
 
-_PROVIDER_COOLDOWN_UNTIL = {"openai": 0.0, "gemini": 0.0}
+_PROVIDER_COOLDOWN_UNTIL = {"openai": 0.0, "gemini": 0.0, "deepseek": 0.0}
 
 
 def _retry_after_seconds(response):
@@ -295,6 +296,8 @@ class LLM:
                     raise ValueError("OPENAI_API_KEY missing")
                 if provider == "gemini" and not os.getenv("GEMINI_API_KEY", ""):
                     raise ValueError("GEMINI_API_KEY missing")
+                if provider == "deepseek" and not os.getenv("DEEPSEEK_API_KEY", ""):
+                    raise ValueError("DEEPSEEK_API_KEY missing")
                 reservation = None
                 if self.spend_limiter is not None:
                     estimate = estimated_cost_for(
@@ -329,8 +332,14 @@ class LLM:
                         if schema_retries >= 1:
                             raise
                         schema_retries += 1
+                        # include_context=False drops exception objects kept in ctx,
+                        # which are not JSON serializable for model-validator errors.
                         problems = json.dumps(
-                            exc.errors(include_url=False, include_input=False)
+                            exc.errors(
+                                include_url=False,
+                                include_input=False,
+                                include_context=False,
+                            )
                         )[:500]
                         feedback = (
                             "\n\nYour previous response failed local schema validation. "
@@ -436,6 +445,17 @@ class LLM:
                 )
                 r.raise_for_status()
                 return model
+            if provider == "deepseek":
+                key = os.getenv("DEEPSEEK_API_KEY", "")
+                if not key:
+                    raise ValueError("DEEPSEEK_API_KEY missing")
+                model = self.s.deepseek_model
+                r = await c.get(
+                    "https://api.deepseek.com/models",
+                    headers={"Authorization": f"Bearer {key}"},
+                )
+                r.raise_for_status()
+                return model
             key = os.getenv("GEMINI_API_KEY", "")
             if not key:
                 raise ValueError("GEMINI_API_KEY missing")
@@ -483,6 +503,36 @@ class LLM:
                     data["choices"][0]["message"]["content"],
                     data.get("usage", {}),
                     data.get("model") or openai_model,
+                )
+            if provider == "deepseek":
+                key = os.getenv("DEEPSEEK_API_KEY", "")
+                if not key:
+                    raise ValueError("DEEPSEEK_API_KEY missing")
+                model = self.s.deepseek_model
+                r = await c.post(
+                    "https://api.deepseek.com/chat/completions",
+                    headers={"Authorization": f"Bearer {key}"},
+                    json={
+                        "model": model,
+                        "messages": [
+                            {"role": "system", "content": SYSTEM},
+                            {"role": "user", "content": text},
+                        ],
+                        # DeepSeek JSON Output guarantees valid JSON; Pydantic
+                        # remains the final schema validator and may trigger
+                        # one repair retry.
+                        "response_format": {"type": "json_object"},
+                        "thinking": {"type": "disabled"},
+                        "max_tokens": max_output_tokens_for("deepseek"),
+                        "temperature": 0,
+                    },
+                )
+                r.raise_for_status()
+                data = r.json()
+                return (
+                    data["choices"][0]["message"]["content"],
+                    data.get("usage", {}),
+                    data.get("model") or model,
                 )
             key = os.getenv("GEMINI_API_KEY", "")
             if not key:

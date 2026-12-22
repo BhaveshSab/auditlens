@@ -20,6 +20,7 @@ class Settings:
     fallback: str = ""
     openai_model: str = "gpt-4.1-mini"
     gemini_model: str = "gemini-3.5-flash-lite"
+    deepseek_model: str = "deepseek-flash"
     embedding_provider: str = ""
     embedding_model: str = ""
     embedding_dim: int = 1536
@@ -50,6 +51,7 @@ class Settings:
             fallback=os.getenv("LLM_FALLBACK", ""),
             openai_model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
             gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+            deepseek_model=os.getenv("DEEPSEEK_MODEL", "deepseek-flash"),
             embedding_provider=embedding_provider,
             embedding_model=embedding_model,
             embedding_dim=int(os.getenv("COPILOT_EMBEDDING_DIM", "1536")),
@@ -88,10 +90,11 @@ class Settings:
             not in {"localhost", "127.0.0.1", "assetflow", "host.docker.internal"}
         ):
             raise ValueError("Non-local AssetFlow connections require HTTPS")
-        if s.provider not in {"openai", "gemini"} or s.fallback not in {
+        if s.provider not in {"openai", "gemini", "deepseek"} or s.fallback not in {
             "",
             "openai",
             "gemini",
+            "deepseek",
         }:
             raise ValueError("Unsupported provider")
         if s.embedding_provider not in {"openai", "gemini"}:

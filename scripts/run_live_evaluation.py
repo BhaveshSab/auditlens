@@ -1,4 +1,4 @@
-"""Bounded synthetic live evaluation against Gemini with a shared Redis cap.
+"""Bounded synthetic live evaluation against the configured chat provider with a shared Redis cap.
 
 This runs a small batch (default 5 cases per variant) of the existing synthetic
 evaluation set against the configured live database/corpus. It is NOT real
@@ -51,8 +51,10 @@ async def run(args):
     s = Settings.env()
     if s.mode != "live":
         raise ValueError("COPILOT_MODE must be live")
-    if s.provider != "gemini":
-        raise ValueError("This bounded runner only permits the Gemini provider")
+    if s.provider not in {"gemini", "deepseek"}:
+        raise ValueError(
+            "This bounded runner only permits the Gemini or DeepSeek chat provider"
+        )
     embedding_provider = s.embedding_provider or s.provider
     if embedding_provider != "gemini":
         raise ValueError("This bounded runner only permits Gemini embeddings")
@@ -181,10 +183,21 @@ async def run(args):
         "finished_at": datetime.now(timezone.utc).isoformat(),
         "elapsed_seconds": round(time.monotonic() - overall_started, 3),
         "provider": s.provider,
-        "chat_model": s.gemini_model,
+        "chat_model": (
+            s.gemini_model
+            if s.provider == "gemini"
+            else s.deepseek_model
+            if s.provider == "deepseek"
+            else s.openai_model
+        ),
         "temperature": 0,
         "observed_models": result.get("models_used", []),
-        "model_pin": "single configured chat model used for all roles; no adjudicator override",
+        "model_pin": (
+            "single configured chat model used for all roles; no adjudicator override; "
+            "DeepSeek thinking disabled; temperature 0"
+            if s.provider == "deepseek"
+            else "single configured chat model used for all roles; no adjudicator override"
+        ),
         "embedding_provider": embedding_provider,
         "embedding_model": embedder_model,
         "agent_modes_evaluated": ["single", "multi", "multi_no_retrieval"],

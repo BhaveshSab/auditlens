@@ -12,7 +12,7 @@ def _token_counts(entry):
     if not isinstance(tokens, dict):
         return None
     provider = entry.get("provider")
-    if provider == "openai":
+    if provider in {"openai", "deepseek"}:
         incoming = tokens.get("prompt_tokens")
         outgoing = tokens.get("completion_tokens")
     elif provider == "gemini":

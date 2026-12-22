@@ -66,6 +66,60 @@ async def test_provider_contract(provider):
     assert llm.budget.usage[0]["cost_usd"] is None
 
 
+async def test_deepseek_contract_uses_json_object_and_disabled_thinking(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-not-real")
+    monkeypatch.setenv(
+        "COPILOT_PRICES_JSON",
+        json.dumps(
+            {"deepseek": {"input_per_million": 0.30, "output_per_million": 1.20}}
+        ),
+    )
+    seen = {}
+
+    def handle(req):
+        assert req.url.host == "api.deepseek.com"
+        assert req.url.path == "/chat/completions"
+        assert req.headers["authorization"] == "Bearer test-not-real"
+        seen.update(json.loads(req.content))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": '{"facts":[],"summary":"No evidence"}'}}
+                ],
+                "usage": {"prompt_tokens": 1000, "completion_tokens": 500},
+                "model": "deepseek-flash",
+            },
+        )
+
+    llm = LLM(
+        Settings(provider="deepseek", embedding_provider="gemini"),
+        transport=httpx.MockTransport(handle),
+    )
+    report = await llm.generate("Evidence", [], EvidenceReport)
+    assert report.summary == "No evidence"
+    assert seen["model"] == "deepseek-flash"
+    assert seen["temperature"] == 0
+    assert seen["thinking"] == {"type": "disabled"}
+    assert seen["response_format"] == {"type": "json_object"}
+    assert seen["max_tokens"] == 4096
+    assert "json" in seen["messages"][0]["content"].lower()
+    row = llm.budget.usage[0]
+    assert row["model"] == "deepseek-flash"
+    assert row["cost_usd"] == pytest.approx((1000 * 0.30 + 500 * 1.20) / 1_000_000)
+    verified = await LLM(
+        Settings(provider="deepseek", embedding_provider="gemini"),
+        transport=httpx.MockTransport(
+            lambda req: httpx.Response(200, json={"data": [{"id": "deepseek-flash"}]})
+            if req.method == "GET" and req.url.path == "/models"
+            else httpx.Response(400, json={})
+        ),
+    ).verify()
+    assert verified["verified"] is True
+    assert verified["provider"] == "deepseek"
+    assert verified["model"] == "deepseek-flash"
+
+
 @pytest.mark.parametrize("provider", ["openai", "gemini"])
 async def test_verify_provider_metadata(provider):
     def handle(req):
@@ -220,6 +274,53 @@ async def test_auth_failures_not_retried_and_schema_failed_once_with_feedback():
     )
     with pytest.raises(ValueError):
         await llm.generate("Evidence", [], EvidenceReport)
+    assert llm.budget.calls == 2
+
+
+async def test_schema_repair_serializes_model_validator_error_without_crashing():
+    invalid = json.dumps(
+        {
+            "category": "missing",
+            "result": "MISSING",
+            "cause": "x",
+            "evidence_ids": [],
+            "policy_refs": [],
+            "claims": [],
+            "confidence": 0.5,
+            "recommended_action": "x",
+            "refused": False,
+            "refusal_reason": None,
+        }
+    )
+    valid = json.dumps(
+        {
+            "category": "insufficient_evidence",
+            "result": None,
+            "cause": "x",
+            "evidence_ids": [],
+            "policy_refs": [],
+            "claims": [],
+            "confidence": 0.0,
+            "recommended_action": "x",
+            "refused": True,
+            "refusal_reason": "model_insufficient",
+        }
+    )
+    seen = []
+
+    def handle(req):
+        seen.append(json.loads(req.content)["messages"][1]["content"])
+        content = invalid if len(seen) == 1 else valid
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": content}}]}
+        )
+
+    llm = LLM(Settings(), transport=httpx.MockTransport(handle))
+    finding = await llm.generate("Adjudicator", {}, Finding)
+    assert finding.refused is True
+    assert len(seen) == 2
+    assert "failed local schema validation" in seen[1]
+    assert "Non-refused findings require evidence, policy and a result" in seen[1]
     assert llm.budget.calls == 2
 
 

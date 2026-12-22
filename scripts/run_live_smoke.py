@@ -72,6 +72,7 @@ def _redact(value):
     for name in (
         "GEMINI_API_KEY",
         "OPENAI_API_KEY",
+        "DEEPSEEK_API_KEY",
         "COPILOT_DATABASE_URL",
         "COPILOT_REDIS_URL",
     ):
@@ -150,8 +151,8 @@ async def run(args):
     s = Settings.env()
     if s.mode != "live":
         raise ValueError("COPILOT_MODE must be live")
-    if s.provider != "gemini":
-        raise ValueError("This smoke only permits the Gemini provider")
+    if s.provider not in {"gemini", "deepseek"}:
+        raise ValueError("This smoke only permits the Gemini or DeepSeek chat provider")
     embedding_provider = s.embedding_provider or s.provider
     if embedding_provider != "gemini":
         raise ValueError("This smoke only permits the Gemini embedding provider")
@@ -190,7 +191,13 @@ async def run(args):
         "claim_scope": "SYNTHETIC LIVE SMOKE; NOT REAL AUDITOR VALIDATION OR FULL EVALUATION",
         "started_at": started_at,
         "provider": s.provider,
-        "chat_model": s.gemini_model,
+        "chat_model": (
+            s.gemini_model
+            if s.provider == "gemini"
+            else s.deepseek_model
+            if s.provider == "deepseek"
+            else s.openai_model
+        ),
         "embedding_provider": embedding_provider,
         "embedding_model": embedder_model,
         "embedding_dim": s.embedding_dim,
