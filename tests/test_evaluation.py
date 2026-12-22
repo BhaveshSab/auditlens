@@ -48,18 +48,19 @@ def test_metrics_not_manufactured():
 async def test_full_fixture_eval_is_labelled_and_retains_errors():
     result = await evaluate()
     assert (
-        result["cases"] == 50
+        result["cases"] == 62
         and result["queries"] == 40
         and result["refusal_questions"] == 10
     )
     assert result["mode"] == "fixture"
     assert "NOT MODEL QUALITY" in result["claim_scope"]
     assert set(result["variants"]) == {"single", "multi", "multi_no_retrieval"}
-    assert len(result["traces"]) == 150
+    assert len(result["traces"]) == 186
     assert result["case_scenarios"]["conflicting_evidence"] == 5
     assert result["case_scenarios"]["stale_policy_version"] == 5
     assert result["case_scenarios"]["missing_records"] == 5
-    assert result["case_scenarios"]["prompt_injection_in_record"] == 5
+    assert result["case_scenarios"]["prompt_injection_in_record"] == 15
+    assert result["case_scenarios"]["prompt_injection_in_policy"] == 2
     assert result["claim_support_evaluation"]["pairs"] == 30
     assert result["claim_support_evaluation"]["label_provenance"] == "synthetic, single labeller"
     assert result["claim_support_evaluation"]["citation_existence_precision"] == 28 / 30

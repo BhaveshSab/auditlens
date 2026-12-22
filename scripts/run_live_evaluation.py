@@ -35,8 +35,11 @@ def spend_key(prefix, day):
 async def run(args):
     if not args.allow_live_calls:
         raise ValueError("Explicit --allow-live-calls is required")
-    if not 1 <= args.limit <= 50:
-        raise ValueError("--limit must be between 1 and 50 (the synthetic case set)")
+    available = len(json.loads((ROOT / "evals/cases.json").read_text()))
+    if not 1 <= args.limit <= available:
+        raise ValueError(
+            f"--limit must be between 1 and {available} (the synthetic case set)"
+        )
     if not math.isfinite(args.max_spend_usd) or args.max_spend_usd <= 0:
         raise ValueError("--max-spend-usd must be a positive finite USD amount")
 
@@ -254,7 +257,7 @@ def main():
         type=Path,
         default=ROOT / ".env" if (ROOT / ".env").exists() else None,
     )
-    parser.add_argument("--limit", type=int, default=5, help="number of cases, 1-50")
+    parser.add_argument("--limit", type=int, default=5, help="number of cases, 1 to case count")
     parser.add_argument(
         "--sample",
         choices=["head", "stratified"],

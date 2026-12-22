@@ -117,6 +117,31 @@ async def test_evidence_agent_accepts_gemini_key_reordering_but_rejects_wrong_va
     with pytest.raises(ValueError, match="Evidence quote is not in fetched record"):
         await EvidenceAgent(gateway, Fabricated()).summarize(evidence)
 
+    class FirstBadThenValid(FixtureLLM):
+        def __init__(self):
+            self.calls = []
+
+        async def generate(self, role, payload, schema):
+            if schema is EvidenceReport:
+                self.calls.append(role)
+                if len(self.calls) == 1:
+                    return EvidenceReport(
+                        facts=[Fact(evidence_id=item.id, quote='{"result":"VERIFIED"}')],
+                        summary="Synthetic wrong value.",
+                    )
+                return EvidenceReport(
+                    facts=[Fact(evidence_id=item.id, quote='"result":"MISSING"')],
+                    summary="Synthetic corrected quote.",
+                )
+            return await super().generate(role, payload, schema)
+
+    retrying = FirstBadThenValid()
+    repaired = await EvidenceAgent(gateway, retrying).summarize(evidence)
+    assert repaired.facts[0].quote == '"result":"MISSING"'
+    assert len(retrying.calls) == 2
+    assert "did not match the cited record" in retrying.calls[1]
+    assert "E1=" in retrying.calls[1]
+
 
 async def test_policy_agent_and_claim_verifier_use_the_same_rules():
     clause = Clause(

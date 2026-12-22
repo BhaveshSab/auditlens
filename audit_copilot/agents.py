@@ -228,18 +228,36 @@ class EvidenceAgent:
         return evidence
 
     async def summarize(self, evidence):
-        report = await self.llm.generate(
-            "Evidence agent: extract only verbatim facts from the allow-listed records",
-            [e.model_dump() for e in evidence],
-            EvidenceReport,
-        )
         byid = {e.id: e.data for e in evidence}
-        for fact in report.facts:
-            if fact.evidence_id not in byid or not quote_matches_evidence(
-                fact.quote, byid[fact.evidence_id]
-            ):
+        prompt = "Evidence agent: extract only verbatim facts from the allow-listed records"
+        rejected = []
+        for attempt in range(2):
+            report = await self.llm.generate(
+                prompt
+                + (
+                    ""
+                    if attempt == 0
+                    else " Your previous response had quotes that did not match the cited record: "
+                    + "; ".join(rejected)[:600]
+                    + ". Replace them with exact field values or JSON fragments copied from the cited record."
+                ),
+                [e.model_dump() for e in evidence],
+                EvidenceReport,
+            )
+            invalid = [
+                fact
+                for fact in report.facts
+                if fact.evidence_id not in byid
+                or not quote_matches_evidence(fact.quote, byid[fact.evidence_id])
+            ]
+            if not invalid:
+                return report
+            if attempt == 1:
                 raise ValueError("Evidence quote is not in fetched record")
-        return report
+            rejected = [
+                f"{fact.evidence_id}={fact.quote[:160]!r}" for fact in invalid[:4]
+            ]
+        raise ValueError("Evidence quote is not in fetched record")
 
     async def run(self, args):
         evidence = await self.collect(args)

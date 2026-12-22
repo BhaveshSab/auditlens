@@ -9,7 +9,7 @@ from audit_copilot.retrieval import DemoRetrieval, local_vector, rrf
 
 async def test_retrieval_and_exact_ids():
     r = DemoRetrieval()
-    assert len(r.clauses) == 65
+    assert len(r.clauses) == 67
     assert sum(not c.active for c in r.clauses.values()) == 5
     context = {"department": "finance", "jurisdiction": "IN-RJ", "audit_date": "2026-01-01"}
     hits = await r.search("duplicate asset tags identity verification", policy_context=context)

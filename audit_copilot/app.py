@@ -153,7 +153,7 @@ def create_app(
     async def conflict(_, exc):
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
-    llm_check = {"at": 0.0, "result": {"verified": False, "provider": None, "model": None}}
+    llm_check = {"at": None, "result": {"verified": False, "provider": None, "model": None}}
     llm_check_lock = asyncio.Lock()
 
     @app.get("/health")
@@ -161,7 +161,7 @@ def create_app(
         verification = llm_check["result"]
         if s.mode == "live":
             async with llm_check_lock:
-                if time.monotonic() - llm_check["at"] >= 60:
+                if llm_check["at"] is None or time.monotonic() - llm_check["at"] >= 60:
                     llm_instance = (
                         llm_factory()
                         if llm_factory

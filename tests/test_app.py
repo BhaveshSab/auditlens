@@ -309,6 +309,9 @@ async def test_health_checks_live_provider_and_caches(tmp_path, monkeypatch):
     from audit_copilot.retrieval import DemoRetrieval
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-not-real")
+    # Fresh Linux CI runners can have uptime below 60 seconds; the cold-cache
+    # sentinel must not depend on a large monotonic clock value.
+    monkeypatch.setattr("audit_copilot.app.time.monotonic", lambda: 5.0)
     calls = []
 
     def handle(req):
