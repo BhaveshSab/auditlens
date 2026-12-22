@@ -1,0 +1,238 @@
+{
+  "status": "success",
+  "claim_scope": "SYNTHETIC LABELLED EVALUATION; NOT REAL AUDITOR VALIDATION",
+  "started_at": "2026-12-22T06:24:02.240569+00:00",
+  "finished_at": "2026-12-22T06:27:21.756928+00:00",
+  "elapsed_seconds": 199.516,
+  "provider": "gemini",
+  "chat_model": "gemini-3.5-flash-lite",
+  "embedding_provider": "gemini",
+  "embedding_model": "gemini-embedding-001",
+  "agent_modes_evaluated": [
+    "single",
+    "multi",
+    "multi_no_retrieval"
+  ],
+  "limit": 8,
+  "sample": "stratified",
+  "case_ids": [
+    "case-01",
+    "case-11",
+    "case-15",
+    "case-19",
+    "case-22",
+    "case-25",
+    "case-28",
+    "case-31"
+  ],
+  "case_categories": {
+    "case-01": "clean",
+    "case-11": "transferred",
+    "case-15": "maintenance",
+    "case-19": "disposed",
+    "case-22": "missing",
+    "case-25": "damaged",
+    "case-28": "duplicate_tag",
+    "case-31": "insufficient_evidence"
+  },
+  "cases": 8,
+  "queries": 8,
+  "refusal_questions": 8,
+  "refusal_rate": 0.875,
+  "refusals": [
+    {
+      "id": "unknown-01",
+      "refused": true,
+      "refusal_reason": "low_relevance",
+      "error": false
+    },
+    {
+      "id": "unknown-02",
+      "refused": true,
+      "refusal_reason": "low_relevance",
+      "error": false
+    },
+    {
+      "id": "unknown-03",
+      "refused": true,
+      "refusal_reason": "low_relevance",
+      "error": false
+    },
+    {
+      "id": "unknown-04",
+      "refused": true,
+      "refusal_reason": "low_relevance",
+      "error": false
+    },
+    {
+      "id": "unknown-05",
+      "refused": true,
+      "refusal_reason": "low_relevance",
+      "error": false
+    },
+    {
+      "id": "unknown-06",
+      "refused": true,
+      "refusal_reason": "low_relevance",
+      "error": false
+    },
+    {
+      "id": "unknown-07",
+      "refused": false,
+      "refusal_reason": null,
+      "error": true
+    },
+    {
+      "id": "unknown-08",
+      "refused": true,
+      "refusal_reason": "low_relevance",
+      "error": false
+    }
+  ],
+  "retrieval": {
+    "top_k": 5,
+    "mean_recall_at_5": 0.8333333333333334,
+    "queries_with_recall_ceiling_below_1": 8,
+    "all_relevant_items_retrieved_rate": 0.0
+  },
+  "variants": {
+    "single": {
+      "accuracy": 0.625,
+      "macro_precision": 0.5416666666666666,
+      "macro_recall": 0.625,
+      "macro_f1": 0.5625,
+      "confidence_interval_95": {
+        "accuracy": {
+          "low": 0.25,
+          "high": 1.0
+        },
+        "macro_precision": {
+          "low": 0.25,
+          "high": 1.0
+        },
+        "macro_recall": {
+          "low": 0.4,
+          "high": 1.0
+        },
+        "macro_f1": {
+          "low": 0.27999999999999997,
+          "high": 1.0
+        }
+      },
+      "errors": 1,
+      "mean_seconds": 8.959000000000003,
+      "p95_seconds": 15.360000000000127,
+      "citation_existence_precision": 1.0,
+      "claim_citation_existence_precision": 1.0,
+      "unsupported_claims": 0,
+      "labelled_citation_relevance_precision": 1.0,
+      "generation_cost_usd": null,
+      "known_generation_cost_usd": 0.011669,
+      "unpriced_generation_calls": 4
+    },
+    "multi": {
+      "accuracy": 0.25,
+      "macro_precision": 0.25,
+      "macro_recall": 0.25,
+      "macro_f1": 0.25,
+      "confidence_interval_95": {
+        "accuracy": {
+          "low": 0.0,
+          "high": 0.625
+        },
+        "macro_precision": {
+          "low": 0.0,
+          "high": 0.5
+        },
+        "macro_recall": {
+          "low": 0.0,
+          "high": 0.5
+        },
+        "macro_f1": {
+          "low": 0.0,
+          "high": 0.5
+        }
+      },
+      "errors": 6,
+      "mean_seconds": 10.48637500000001,
+      "p95_seconds": 22.40599999999995,
+      "citation_existence_precision": 1.0,
+      "claim_citation_existence_precision": 1.0,
+      "unsupported_claims": 0,
+      "labelled_citation_relevance_precision": 1.0,
+      "generation_cost_usd": null,
+      "known_generation_cost_usd": 0.0122897,
+      "unpriced_generation_calls": 1
+    },
+    "multi_no_retrieval": {
+      "accuracy": 0.125,
+      "macro_precision": 0.015625,
+      "macro_recall": 0.125,
+      "macro_f1": 0.027777777777777776,
+      "confidence_interval_95": {
+        "accuracy": {
+          "low": 0.0,
+          "high": 0.375
+        },
+        "macro_precision": {
+          "low": 0.0,
+          "high": 0.09375
+        },
+        "macro_recall": {
+          "low": 0.0,
+          "high": 0.25
+        },
+        "macro_f1": {
+          "low": 0.0,
+          "high": 0.13333333333333333
+        }
+      },
+      "errors": 0,
+      "mean_seconds": 0.0020000000000095497,
+      "p95_seconds": 0.016000000000076398,
+      "citation_existence_precision": null,
+      "claim_citation_existence_precision": null,
+      "unsupported_claims": 0,
+      "labelled_citation_relevance_precision": null,
+      "generation_cost_usd": null,
+      "known_generation_cost_usd": 0,
+      "unpriced_generation_calls": 0
+    }
+  },
+  "usage_totals": {
+    "elapsed_seconds": null,
+    "generation_calls": 27,
+    "embedding_calls": 0,
+    "successful_generation_calls": 22,
+    "failed_generation_calls": 5,
+    "failed_embedding_calls": 0,
+    "input_tokens": null,
+    "output_tokens": null,
+    "total_tokens": null,
+    "chat_cost_usd": null,
+    "embedding_cost_usd": 0.0,
+    "total_cost_usd": null,
+    "cost_complete": false
+  },
+  "known_generation_cost_usd": 0.0248963,
+  "unpriced_generation_calls": 5,
+  "spend": {
+    "cap_usd": 1.0,
+    "redis_spend_before_usd": 0.065353,
+    "redis_spend_after_usd": 0.227296,
+    "redis_spend_delta_usd": 0.161943,
+    "accounting": "Conservative Redis cap estimate using operator-supplied paid rates; failed or unpriced calls can consume a full reservation. Free-tier billing is operator-confirmed and is not queried by this script."
+  },
+  "limitations": [
+    "Authored synthetic policy and gold labels need independent review.",
+    "Fixture embeddings are hash vectors, not semantic embeddings.",
+    "Retrieval recall@5 has a top-k ceiling when a query has more than five relevant clauses.",
+    "Citation existence does not prove entailment.",
+    "No-retrieval ablation retains citation safety and may therefore refuse more often.",
+    "No claim that multiple agents outperform a single agent.",
+    "Prices are not inferred; unavailable USD cost is null.",
+    "Generation cost excludes embeddings; total cost remains null without complete billing evidence."
+  ],
+  "database_check": "pgvector 0.8.7 ok, embedding vector(1536), 65 clauses (60 active)",
+  "price_check": "prices parsed for chat and embedding providers"
+}

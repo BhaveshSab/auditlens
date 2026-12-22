@@ -25,6 +25,7 @@ async def test_provider_contract(provider):
         text = json.dumps({"facts": [], "summary": "No evidence"})
         assert "test-not-real" not in req.url.query.decode()
         if provider == "openai":
+            assert body["temperature"] == 0
             fmt = body["response_format"]
             assert fmt["type"] == "json_schema"
             assert fmt["json_schema"]["strict"] is True
@@ -49,6 +50,7 @@ async def test_provider_contract(provider):
             "summary",
         }
         assert config["maxOutputTokens"] == 8192
+        assert config["temperature"] == 0
         assert config["thinkingConfig"] == {"thinkingLevel": "minimal"}
         return httpx.Response(
             200,
@@ -140,24 +142,43 @@ async def test_transient_failover():
     assert counts == {"openai": 3, "gemini": 1}
 
 
-async def test_rate_limit_stops_immediately_without_retry_or_failover():
+async def test_rate_limit_retries_bounded_without_using_role_budget_or_failover():
     counts = {"openai": 0, "gemini": 0}
 
     def handle(req):
         if req.url.host == "api.openai.com":
             counts["openai"] += 1
-            return httpx.Response(429, json={})
+            if counts["openai"] < 3:
+                return httpx.Response(429, json={})
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": '{"facts":[],"summary":"ok"}'}}]},
+            )
         counts["gemini"] += 1
         return httpx.Response(200, json={})
 
-    llm = LLM(Settings(fallback="gemini"), transport=httpx.MockTransport(handle))
-    with pytest.raises(httpx.HTTPStatusError) as exc:
-        await llm.generate("Evidence", [], EvidenceReport)
-    assert exc.value.response.status_code == 429
-    assert counts == {"openai": 1, "gemini": 0}
+    llm = LLM(
+        Settings(fallback="gemini"),
+        transport=httpx.MockTransport(handle),
+        retry_delay=0,
+    )
+    report = await llm.generate("Evidence", [], EvidenceReport)
+    assert report.summary == "ok"
+    assert counts == {"openai": 3, "gemini": 0}
+    assert llm.budget.calls == 1
+    assert [row["outcome"] for row in llm.budget.usage] == ["http_error", "http_error", "response_received"]
 
 
-async def test_auth_and_schema_failures_not_retried():
+def test_retry_after_header_is_parsed_and_bounded():
+    from audit_copilot.providers import _retry_after_seconds
+
+    assert _retry_after_seconds(httpx.Response(429, headers={"Retry-After": "2.5"}, json={})) == 2.5
+    assert _retry_after_seconds(httpx.Response(429, headers={"Retry-After": "999"}, json={})) == 30.0
+    assert _retry_after_seconds(httpx.Response(429, json={"error": {"details": [{"retryDelay": "4s"}]}})) == 4.0
+    assert _retry_after_seconds(httpx.Response(429, json={})) is None
+
+
+async def test_auth_failures_not_retried_and_schema_failed_once_with_feedback():
     for status in (400, 401, 403):
         llm = LLM(
             Settings(fallback="gemini"),
@@ -168,6 +189,27 @@ async def test_auth_and_schema_failures_not_retried():
         with pytest.raises(httpx.HTTPStatusError):
             await llm.generate("Evidence", [], EvidenceReport)
         assert llm.budget.calls == 1
+    seen = []
+
+    def invalid_then_valid(req):
+        body = json.loads(req.content)
+        seen.append(body["messages"][1]["content"])
+        content = (
+            '{"unexpected":true}'
+            if len(seen) == 1
+            else '{"facts":[],"summary":"repaired"}'
+        )
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": content}}]}
+        )
+
+    llm = LLM(Settings(), transport=httpx.MockTransport(invalid_then_valid))
+    report = await llm.generate("Evidence", [], EvidenceReport)
+    assert report.summary == "repaired"
+    assert len(seen) == 2
+    assert "failed local schema validation" in seen[1]
+    assert llm.budget.calls == 2
+
     llm = LLM(
         Settings(),
         transport=httpx.MockTransport(
@@ -178,7 +220,41 @@ async def test_auth_and_schema_failures_not_retried():
     )
     with pytest.raises(ValueError):
         await llm.generate("Evidence", [], EvidenceReport)
-    assert llm.budget.calls == 1
+    assert llm.budget.calls == 2
+
+
+async def test_discrepancy_schema_error_is_repaired_once_without_hiding_failure():
+    from audit_copilot.models import DiscrepancyAnalysis
+
+    calls = {"count": 0}
+
+    def handle(req):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            text = json.dumps(
+                {
+                    "statements": [
+                        {"statement": "x", "kind": "fact", "evidence_ids": [], "clause_ids": []}
+                    ]
+                }
+            )
+        else:
+            text = json.dumps(
+                {
+                    "statements": [
+                        {"statement": "x", "kind": "fact", "evidence_ids": ["E1"], "clause_ids": []}
+                    ]
+                }
+            )
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": text}}]}
+        )
+
+    llm = LLM(Settings(), transport=httpx.MockTransport(handle))
+    result = await llm.generate("Discrepancy", {}, DiscrepancyAnalysis)
+    assert calls["count"] == 2
+    assert result.statements[0].evidence_ids == ["E1"]
+    assert llm.budget.calls == 2
 
 
 def test_budget():

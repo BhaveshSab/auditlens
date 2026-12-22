@@ -26,3 +26,24 @@ def test_relabel_template_is_blind_and_agreement_script_scores_submitted_csv(tmp
     assert result["n"] == 30
     assert result["raw_agreement"] == 1.0
     assert result["cohen_kappa"] == 1.0
+
+    ai = agreement_report(output, second_labeller_kind="ai", labeller_name="test-model")
+    assert ai["second_labeller_kind"] == "ai"
+    assert ai["second_labeller_name"] == "test-model"
+    assert "not a human reviewer" in ai["label_provenance"]
+    assert "not independent human review" in ai["interpretation"]
+    import pytest
+
+    with pytest.raises(ValueError, match="second_labeller_kind"):
+        agreement_report(output, second_labeller_kind="other")
+
+
+def test_ai_second_pass_report_is_present_and_labelled_non_human():
+    report = json.loads(
+        (PAIRS.parent / "citation_support_agreement.json").read_text()
+    )
+    assert report["n"] == 30
+    assert report["second_labeller_kind"] == "ai"
+    assert "not a human reviewer" in report["label_provenance"]
+    assert 0 <= report["raw_agreement"] <= 1
+    assert 0 <= report["cohen_kappa"] <= 1

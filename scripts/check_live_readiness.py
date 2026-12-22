@@ -248,10 +248,20 @@ async def run(env_file):
 
     try:
         settings = Settings.env()
-        record("settings", True, f"mode={settings.mode} provider={settings.provider}")
+        record(
+            "settings",
+            True,
+            f"mode={settings.mode} provider={settings.provider} agent_mode={settings.agent_mode}",
+        )
     except Exception as exc:
         record("settings", False, str(exc))
         return 1
+
+    record(
+        "agent_mode",
+        True,
+        f"{settings.agent_mode} (opt-in comparison; no accuracy claim)",
+    )
 
     ok, detail = check_prices(settings)
     record("prices", ok, detail)
@@ -320,7 +330,15 @@ def main():
         default=ROOT / ".env" if (ROOT / ".env").exists() else None,
         help="Private env file to load (default: .env if present)",
     )
+    parser.add_argument(
+        "--agent-mode",
+        choices=("single", "multi"),
+        default=None,
+        help="Override COPILOT_AGENT_MODE for this check",
+    )
     args = parser.parse_args()
+    if args.agent_mode:
+        os.environ["COPILOT_AGENT_MODE"] = args.agent_mode
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     raise SystemExit(asyncio.run(run(args.env_file)))

@@ -8,6 +8,7 @@ uses that policy.
 
 import argparse
 import asyncio
+import os
 import sys
 from pathlib import Path
 
@@ -25,7 +26,18 @@ def main():
         type=Path,
         default=ROOT / ".env" if (ROOT / ".env").exists() else None,
     )
+    parser.add_argument(
+        "--agent-mode",
+        choices=("single", "multi"),
+        default=None,
+        help=(
+            "Override COPILOT_AGENT_MODE. 'multi' runs the opt-in five-role "
+            "pipeline for comparison; it is not proven to improve accuracy."
+        ),
+    )
     args = parser.parse_args()
+    if args.agent_mode:
+        os.environ["COPILOT_AGENT_MODE"] = args.agent_mode
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     uvicorn.run(

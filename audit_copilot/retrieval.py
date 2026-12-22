@@ -20,6 +20,9 @@ from .models import Clause
 from .providers import embedding_cost_for, estimated_embedding_cost
 
 CORPUS = Path(__file__).resolve().parents[1] / "corpus" / "policies.json"
+COMPANY_CORPUS = (
+    Path(__file__).resolve().parents[1] / "corpus" / "company_policies.json"
+)
 
 
 def tokens(text):
@@ -133,15 +136,11 @@ def filter_applicable_clauses(clauses, policy_context):
 
 
 class DemoRetrieval:
-    def __init__(self, clauses=None):
-        self.clauses = {
-            c.id: c
-            for c in (
-                clauses
-                if clauses is not None
-                else [Clause(**x) for x in json.loads(CORPUS.read_text())]
-            )
-        }
+    def __init__(self, clauses=None, corpus_path=None):
+        if clauses is None:
+            path = Path(corpus_path) if corpus_path is not None else CORPUS
+            clauses = [Clause(**x) for x in json.loads(path.read_text())]
+        self.clauses = {c.id: c for c in clauses}
 
     async def search(self, query, limit=5, *, policy_context=None):
         clauses, _ = await self.search_with_diagnostics(query, limit, policy_context=policy_context)

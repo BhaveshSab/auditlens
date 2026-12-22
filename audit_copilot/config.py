@@ -24,7 +24,7 @@ class Settings:
     embedding_model: str = ""
     embedding_dim: int = 1536
     max_seconds: int = 90
-    max_calls: int = 6
+    max_calls: int = 8
     max_input_chars: int = 60000
     relevance_threshold: float = 0.45
     agent_mode: str = "single"

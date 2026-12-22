@@ -1,0 +1,10 @@
+{
+  "label_provenance": "synthetic, single labeller; AI assistant second pass (not a human reviewer)",
+  "second_labeller_kind": "ai",
+  "n": 30,
+  "raw_agreement": 1.0,
+  "cohen_kappa": 1.0,
+  "agreements": 30,
+  "disagreements": 0,
+  "interpretation": "AI second-pass agreement only; not independent human review and not proof of policy-owner or auditor validity."
+}

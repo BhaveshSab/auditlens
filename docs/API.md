@@ -8,9 +8,14 @@ All copilot `/api/*` routes require `Authorization: Bearer <existing AssetFlow J
 | POST `/api/investigations` | `{cycle_id,item_id,question?}` → stored grounded proposal; 201 |
 | GET `/api/findings` | Current owner's latest 100 proposal summaries |
 | GET `/api/findings/{id}` | Owner-only evidence, clauses, finding, state and receipt |
-| POST `/api/findings/{id}/review` | `{action:"approve"|"reject",note}`; approve applies only the stored mark |
+| POST `/api/findings/{id}/review` | `{action:"approve"|"reject",note,finding_edit?}`; approve applies only the stored mark. `finding_edit` is accepted on approve only |
+| POST `/api/demo/change-asset` | Demo mode only. Advances the synthetic audit item timestamp so the reviewer can try the stale-evidence block and reinvestigate path. Not registered in live mode. |
 
-No token is accepted from an LLM, query parameter, policy chunk or review body. Request bodies are bounded to 16 KB at the application layer; deploy a proxy body-size limit too. Investigation errors do not imply that an application succeeded. If a write response is lost, stored state remains APPLYING and retry must use the identical action/note.
+The optional `finding_edit` on approval has the strict shape `{cause, recommended_action}` with nonblank text and the same sensitive-literal guard as other inputs. The model draft remains unchanged in `payload.finding`; the reviewer edit is stored in `review.finding_edit` and is returned with the hazard record. Retrying the same approval must use the same edit. The AssetFlow write endpoint still receives only the mark, review note, evidence references and policy references; it does not receive cause/action text. Reject requests must not include `finding_edit`.
+
+Each investigation response also includes `payload.telemetry`, computed from the stored provider usage traces: elapsed seconds, generation/embedding call counts, token totals, and cost in USD. Token or cost totals are `null` when any call lacks recorded usage or configured pricing; unknown usage is never shown as zero cost. Demo and pre-model refusals report zero calls.
+
+No token is accepted from an LLM, query parameter, policy chunk or review body. Request bodies are bounded to 16 KB at the application layer; deploy a proxy body-size limit too. Investigation errors do not imply that an application succeeded. If a write response is lost, stored state remains APPLYING and retry must use the identical action/note/edit.
 
 ## Official MCP tools
 
@@ -29,7 +34,9 @@ Activity is Asset-entity activity, not every indirect allocation/transfer event.
 
 ## Policy applicability metadata
 
-Each `Clause` has explicit `department`, `jurisdiction`, `effective_from`, and `effective_to` metadata. `ALL` is an explicit wildcard for the first two fields; it does not stand in for missing context. An explicit JSON `effective_to: null` means open-ended and is stored as the `9999-12-31` sentinel in PostgreSQL. Missing metadata, malformed dates, wrong department/jurisdiction, future clauses, and expired clauses are excluded before model input. Missing audit context excludes all clauses and logs the missing field; the investigation returns a structured refusal. No reranker is used.
+Each `Clause` has explicit `department`, `jurisdiction`, `effective_from`, and `effective_to` metadata. `ALL` is an explicit wildcard for the first two fields; it does not stand in for missing context. An explicit JSON `effective_to: null` means open-ended and is stored as the `9999-12-31` sentinel in PostgreSQL. Missing metadata, malformed dates, wrong department/jurisdiction, future clauses, and expired clauses are excluded before model input. Missing audit context excludes all clauses and logs the missing field; the investigation returns a structured refusal. Refused findings include the structured `refusal_reason` (`low_relevance`, `missing_policy_context`, `empty_evidence`, `conflicting_evidence`, or `model_insufficient`); the review UI shows it with an explanation. No reranker is used.
+
+Two authored corpora are bundled. `corpus/company_policies.json` is the standalone demo corpus: 27 realistic company-style clauses (25 active, 2 inactive) with explicit scope and effective-date metadata. `corpus/policies.json` is the 65-clause synthetic fixture corpus used by the evaluation runner and the live policy database. Neither is a real organization's policy.
 ## New AssetFlow write endpoint (companion change)
 
 `POST /api/audits/:cycleId/items/:itemId/copilot-decisions`, ADMIN/ASSET_MANAGER only:

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from collections import defaultdict
 
 from .assetflow import digest, project
@@ -9,6 +10,7 @@ from .models import (
     AnalysisStatement,
     Citation,
     Claim,
+    ClaimVerification,
     DiscrepancyAnalysis,
     Evidence,
     EvidenceReport,
@@ -17,6 +19,7 @@ from .models import (
     PolicyRef,
     PolicyReport,
     ReviewPacket,
+    VerificationReport,
 )
 from .retrieval import filter_applicable_clauses
 
@@ -27,9 +30,128 @@ REQUIRED_EVIDENCE_FIELDS = {
 }
 CONFLICT_FIELDS = {"result", "status", "condition", "assetId", "locationCode"}
 
+GROUNDED_FINDING_RULES = (
+    "Grounded finding rules: if refused=false, category must not be insufficient_evidence, result must be non-null "
+    "(VERIFIED, MISSING or DAMAGED), and evidence_ids, policy_refs and claims must be non-empty; clean requires VERIFIED, "
+    "missing requires MISSING, damaged requires DAMAGED. For transferred, maintenance, disposed, duplicate_tag or uncertain "
+    "cases, preserve the recorded observation as result only when it is one of those marks, cite evidence and policy, and "
+    "recommend human verification. When the audit item record result is VERIFIED and other records do not contradict it "
+    "(ALLOCATED status, an ACTIVE allocation, empty transfer history or omitted notes are not contradictions), set "
+    "refused=false, category=clean, result=VERIFIED and recommend human confirmation of physical presence; do not refuse "
+    "only because raw physical-observation proof is absent from the records. Use refusal_reason=conflicting_evidence only "
+    "when records contain conflicting values for the same record ID. If evidence cannot support a mark or is contradictory, "
+    "set refused=true, category=insufficient_evidence, result=null with a structured refusal_reason."
+)
+
+DISCREPANCY_ANALYST_RULES = (
+    "Discrepancy analysis: compare only supplied facts and policy. Label each statement fact or inference; every fact must "
+    "cite evidence IDs, every inference must cite evidence and clause IDs. Every statement must include at least one "
+    "evidence ID in evidence_ids; never return an empty evidence_ids list, and omit any statement with no evidence ID. "
+    "Do not decide or apply an audit mark."
+)
+
 
 def _source_text(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+_WS = re.compile(r"\s+")
+_JSON_KEY = re.compile(r'(^|[,{\[\s])"?([A-Za-z_][A-Za-z0-9_]*)"?\s*:')
+
+
+def _normalize_ws(text):
+    return _WS.sub(" ", text).strip()
+
+
+def quote_matches_policy(quote, text):
+    """Policy quotes must match the clause text, allowing only whitespace changes."""
+    if not isinstance(quote, str) or not quote.strip():
+        return False
+    return quote in text or _normalize_ws(quote) in _normalize_ws(text)
+
+
+def _quote_json_candidates(quote):
+    q = quote.strip()
+    if not q:
+        return []
+    candidates = [q]
+    if ":" in q and not q.startswith(("{", "[")):
+        candidates.append("{" + q + "}")
+    for candidate in list(candidates):
+        repaired = _JSON_KEY.sub(r'\1"\2":', candidate)
+        if repaired != candidate:
+            candidates.append(repaired)
+    for candidate in list(candidates):
+        if ":" in candidate and not candidate.startswith(("{", "[")):
+            wrapped = "{" + candidate + "}"
+            if wrapped not in candidates:
+                candidates.append(wrapped)
+    return candidates
+
+
+def _is_json_subset(quoted, source):
+    """True when every quoted field/value exists in source at the same key path."""
+    if isinstance(quoted, dict):
+        if not isinstance(source, dict):
+            return False
+        return all(
+            isinstance(key, str)
+            and key in source
+            and _is_json_subset(value, source[key])
+            for key, value in quoted.items()
+        )
+    if isinstance(quoted, list):
+        if not isinstance(source, list):
+            return False
+        if not quoted:
+            return not source
+        if len(quoted) > len(source):
+            return False
+        used = set()
+
+        def match(index):
+            if index == len(quoted):
+                return True
+            for source_index, item in enumerate(source):
+                if source_index in used:
+                    continue
+                if _is_json_subset(quoted[index], item):
+                    used.add(source_index)
+                    if match(index + 1):
+                        return True
+                    used.remove(source_index)
+            return False
+
+        return match(0)
+    if isinstance(quoted, bool) or isinstance(source, bool):
+        return type(quoted) is type(source) and quoted == source
+    if isinstance(quoted, (int, float)) and isinstance(source, (int, float)):
+        return quoted == source
+    if isinstance(quoted, str) and isinstance(source, str):
+        return quoted == source
+    return quoted is None and source is None
+
+
+def quote_matches_evidence(quote, data):
+    """Check a model quote against fetched record data.
+
+    Accepts an exact substring, whitespace-normalized match, or the same JSON
+    fields/values in another key order (Gemini often reorders object keys).
+    Fabricated values and wrong field/value pairings still fail.
+    """
+    if not isinstance(quote, str) or not quote.strip():
+        return False
+    source_text = _source_text(data)
+    if quote in source_text or _normalize_ws(quote) in _normalize_ws(source_text):
+        return True
+    for candidate in _quote_json_candidates(quote):
+        try:
+            parsed = json.loads(candidate)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(parsed, (dict, list)) and _is_json_subset(parsed, data):
+            return True
+    return False
 
 
 def _has_material_evidence(evidence):
@@ -111,9 +233,11 @@ class EvidenceAgent:
             [e.model_dump() for e in evidence],
             EvidenceReport,
         )
-        byid = {e.id: _source_text(e.data) for e in evidence}
+        byid = {e.id: e.data for e in evidence}
         for fact in report.facts:
-            if fact.evidence_id not in byid or fact.quote not in byid[fact.evidence_id]:
+            if fact.evidence_id not in byid or not quote_matches_evidence(
+                fact.quote, byid[fact.evidence_id]
+            ):
                 raise ValueError("Evidence quote is not in fetched record")
         return report
 
@@ -175,7 +299,9 @@ class PolicyAgent:
         )
         byid = {c.id: c for c in clauses}
         for ref in report.refs:
-            if ref.clause_id not in byid or ref.quote not in byid[ref.clause_id].text:
+            if ref.clause_id not in byid or not quote_matches_policy(
+                ref.quote, byid[ref.clause_id].text
+            ):
                 raise ValueError("Policy quote is not in retrieved clause")
         return report
 
@@ -197,7 +323,8 @@ class Adjudicator:
 
     async def run(self, evidence, policy, evidence_sources, clauses):
         finding = await self.llm.generate(
-            "Adjudicator: propose a finding with per-claim evidence and policy citations, or refuse. Never apply it.",
+            "Adjudicator: propose a finding with per-claim evidence and policy citations, or refuse. Never apply it. "
+            + GROUNDED_FINDING_RULES,
             {
                 "evidence_report": evidence.model_dump(),
                 "policy_report": policy.model_dump(),
@@ -205,12 +332,18 @@ class Adjudicator:
             Finding,
         )
         known_e = {x.evidence_id for x in evidence.facts}
-        known_p = {(x.clause_id, x.quote) for x in policy.refs}
         if not set(finding.evidence_ids) <= known_e:
             raise ValueError("Unfetched evidence citation")
-        if any((r.clause_id, r.quote) not in known_p for r in finding.policy_refs):
+        known_p_ids = {x.clause_id for x in policy.refs}
+        clause_text = {c.id: c.text for c in clauses}
+        if any(
+            r.clause_id not in known_p_ids
+            or r.clause_id not in clause_text
+            or not quote_matches_policy(r.quote, clause_text[r.clause_id])
+            for r in finding.policy_refs
+        ):
             raise ValueError("Unretrieved policy citation")
-        return verify_claims(finding, evidence_sources, clauses)
+        return ClaimVerifier().run(finding, evidence_sources, clauses)
 
 
 class RoleRefusal(ValueError):
@@ -229,7 +362,7 @@ class DiscrepancyAnalyst:
         if not policy_report.refs or not clauses:
             raise RoleRefusal("Discrepancy analysis requires applicable policy clauses")
         analysis = await self.llm.generate(
-            "Discrepancy analysis: compare only supplied facts and policy. Label each statement fact or inference; every fact must cite evidence IDs, every inference must cite evidence and clause IDs. Do not decide or apply an audit mark.",
+            DISCREPANCY_ANALYST_RULES,
             {
                 "evidence_report": evidence_report.model_dump(),
                 "policy_report": policy_report.model_dump(),
@@ -255,47 +388,103 @@ class ReviewPacketAgent:
     async def run(self, evidence, finding, analysis, unresolved_questions):
         if not evidence and not finding.refused:
             raise RoleRefusal("Review packet requires evidence or a structured refusal")
-        packet = await self.llm.generate(
-            "Review packet: prepare a concise human-review summary only. Preserve uncertainty and unresolved questions. Never approve, reject, or apply a decision.",
-            {
-                "evidence": [row.model_dump() for row in evidence],
-                "finding": finding.model_dump(),
-                "analysis": analysis.model_dump(),
-                "unresolved_questions": unresolved_questions,
-            },
-            ReviewPacket,
+        allowed_evidence = [row.id for row in evidence]
+        allowed_clauses = sorted({ref.clause_id for ref in finding.policy_refs})
+        payload = {
+            "evidence": [row.model_dump() for row in evidence],
+            "finding": finding.model_dump(),
+            "analysis": analysis.model_dump(),
+            "unresolved_questions": unresolved_questions,
+            "allowed_evidence_ids": allowed_evidence,
+            "allowed_clause_ids": allowed_clauses,
+        }
+        prompt = (
+            "Review packet: prepare a concise human-review summary only. Preserve uncertainty and unresolved questions. "
+            "Never approve, reject, or apply a decision. Cite only evidence_ids from allowed_evidence_ids and clause_ids "
+            "from allowed_clause_ids; never invent a source ID."
         )
-        if not set(packet.evidence_ids) <= {row.id for row in evidence}:
-            raise ValueError("Review packet cited unknown evidence")
-        known_clauses = {ref.clause_id for ref in finding.policy_refs}
-        if not set(packet.clause_ids) <= known_clauses:
-            raise ValueError("Review packet cited unknown policy clause")
-        return packet
+        for attempt in range(2):
+            packet = await self.llm.generate(
+                prompt
+                + (
+                    ""
+                    if attempt == 0
+                    else " Your previous response cited an unknown source ID. Use only the allowed IDs."
+                ),
+                payload,
+                ReviewPacket,
+            )
+            unknown_evidence = not set(packet.evidence_ids) <= set(allowed_evidence)
+            unknown_clause = not set(packet.clause_ids) <= set(allowed_clauses)
+            if not unknown_evidence and not unknown_clause:
+                return packet
+            if attempt == 1:
+                if unknown_evidence:
+                    raise ValueError("Review packet cited unknown evidence")
+                raise ValueError("Review packet cited unknown policy clause")
+
+
+class ClaimVerifier:
+    """Checks each claim citation against supplied sources; no tools or writes.
+
+    Deterministic: it does not call a model, cannot fetch anything, and
+    returns a strict VerificationReport. Verification proves provenance only,
+    not logical support of the claim text.
+    """
+
+    def __init__(self):
+        self.output_schema = VerificationReport
+
+    def check(self, finding, evidence_sources, clauses):
+        evidence_by_id = {x.id: x.data for x in evidence_sources}
+        clause_by_id = {x.id: x.text for x in clauses}
+        checks = []
+        for index, claim in enumerate(finding.claims):
+            reasons = []
+            for citation in claim.citations:
+                if citation.source_type == "evidence":
+                    source = evidence_by_id.get(citation.source_id)
+                    matches = source is not None and quote_matches_evidence(
+                        citation.quote, source
+                    )
+                else:
+                    source = clause_by_id.get(citation.source_id)
+                    matches = source is not None and quote_matches_policy(
+                        citation.quote, source
+                    )
+                if source is None:
+                    reasons.append(f"unknown_{citation.source_type}_id")
+                elif not matches:
+                    reasons.append("quote_not_verbatim")
+            status = "citation_verified" if claim.citations and not reasons else "unsupported"
+            checks.append(
+                ClaimVerification(
+                    claim_index=index,
+                    support_status=status,
+                    support_reasons=reasons,
+                )
+            )
+        if not checks and not finding.refused:
+            raise ValueError("Non-refused finding requires claim-level citations")
+        return VerificationReport(claims=checks)
+
+    def run(self, finding, evidence_sources, clauses):
+        report = self.check(finding, evidence_sources, clauses)
+        checked = [
+            claim.model_copy(
+                update={
+                    "support_status": check.support_status,
+                    "support_reasons": check.support_reasons,
+                }
+            )
+            for claim, check in zip(finding.claims, report.claims, strict=True)
+        ]
+        return finding.model_copy(update={"claims": checked})
 
 
 def verify_claims(finding, evidence_sources, clauses):
-    evidence_by_id = {x.id: _source_text(x.data) for x in evidence_sources}
-    clause_by_id = {x.id: x.text for x in clauses}
-    checked = []
-    for claim in finding.claims:
-        reasons = []
-        for citation in claim.citations:
-            source = (
-                evidence_by_id.get(citation.source_id)
-                if citation.source_type == "evidence"
-                else clause_by_id.get(citation.source_id)
-            )
-            if source is None:
-                reasons.append(f"unknown_{citation.source_type}_id")
-            elif citation.quote not in source:
-                reasons.append("quote_not_verbatim")
-        status = "citation_verified" if claim.citations and not reasons else "unsupported"
-        checked.append(
-            claim.model_copy(update={"support_status": status, "support_reasons": reasons})
-        )
-    if not checked and not finding.refused:
-        raise ValueError("Non-refused finding requires claim-level citations")
-    return finding.model_copy(update={"claims": checked})
+    """Compatibility wrapper around the bounded ClaimVerifier role."""
+    return ClaimVerifier().run(finding, evidence_sources, clauses)
 
 
 def _refusal(reason, evidence, clauses, conflicts=None, retrieval_diagnostics=None):
@@ -408,12 +597,7 @@ async def investigate_single(args, gateway, retrieval, llm, seconds=90, relevanc
         )
         finding = await llm.generate(
             "Single-agent baseline: inspect only these allow-listed records and active clauses. Return claim-level citations or refuse. "
-            "Grounded finding rules: if refused=false, category must not be insufficient_evidence, result must be non-null "
-            "(VERIFIED, MISSING or DAMAGED), and evidence_ids, policy_refs and claims must be non-empty; clean requires VERIFIED, "
-            "missing requires MISSING, damaged requires DAMAGED. For transferred, maintenance, disposed, duplicate_tag or uncertain "
-            "cases, preserve the recorded observation as result only when it is one of those marks, cite evidence and policy, and "
-            "recommend human verification. If evidence cannot support a mark or is contradictory, set refused=true, "
-            "category=insufficient_evidence, result=null with a structured refusal_reason.",
+            + GROUNDED_FINDING_RULES,
             {
                 "records": [e.model_dump() for e in evidence],
                 "clauses": [c.model_dump() for c in clauses],
@@ -425,9 +609,13 @@ async def investigate_single(args, gateway, retrieval, llm, seconds=90, relevanc
         if not set(finding.evidence_ids) <= {e.id for e in evidence}:
             raise ValueError("Unfetched evidence citation")
         clause_by_id = {c.id: c for c in clauses}
-        if any(r.clause_id not in clause_by_id or r.quote not in clause_by_id[r.clause_id].text for r in finding.policy_refs):
+        if any(
+            r.clause_id not in clause_by_id
+            or not quote_matches_policy(r.quote, clause_by_id[r.clause_id].text)
+            for r in finding.policy_refs
+        ):
             raise ValueError("Unretrieved policy citation")
-        finding = verify_claims(finding, evidence, clauses)
+        finding = ClaimVerifier().run(finding, evidence, clauses)
         return {
             "states": ["CREATED", "COLLECTING", "ADJUDICATING", "REFUSED" if finding.refused else "AWAITING_REVIEW"],
             "finding": finding.model_dump(),

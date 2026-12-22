@@ -11,3 +11,7 @@ def test_single_labeller_claim_support_is_separate_from_verbatim_citation_existe
     assert support["recall"] == 1.0
     assert support["f1"] == 2 * (15 / 28) / (1 + 15 / 28)
     assert "not entailment" in result["interpretation"]
+    agreement = result["second_pass_agreement"]
+    assert agreement["n"] == 30
+    assert agreement["second_labeller_kind"] == "ai"
+    assert "not a human reviewer" in agreement["label_provenance"]

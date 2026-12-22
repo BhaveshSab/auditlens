@@ -10,6 +10,13 @@ class DemoAssetFlow:
         self.mark = "MISSING"
         self.version = "2026-01-01T00:00:00.000Z"
         self.applied = {}
+        self._changes = 0
+
+    def simulate_change(self):
+        """Advance the synthetic audit item timestamp for a stale-review drill."""
+        self._changes += 1
+        self.version = f"2026-01-01T00:{self._changes:02d}:00.000Z"
+        return self.version
 
     async def close(self):
         pass

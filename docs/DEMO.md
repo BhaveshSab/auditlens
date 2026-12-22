@@ -48,6 +48,8 @@ npm test --prefix integration
 
 The integration runner uses an in-memory PostgreSQL-WASM/pgvector database, the real Nest API, the official MCP subprocess, and fixture LLM/embedding components. It makes no paid model call and touches no production database.
 
+On 2026-12-22 the local Python suite passed **109 tests, 4 skipped**; Ruff passed; the review UI production build passed. The 4 skips are the real-Redis integration tests that need a disposable Redis URL.
+
 Real-Redis tests need a disposable Redis service. With Docker Compose:
 
 ```bash
@@ -75,19 +77,29 @@ python scripts/run_live_smoke.py --allow-live-calls
 
 It requires `--allow-live-calls`, live mode, Gemini chat and embedding providers, an empty fallback, single-agent mode, and a valid non-negative daily cap (0 disables the cap). It writes `artifacts/live-smoke.json` (ignored) and prints a safe summary without secrets or prompts. Do not run it against real evidence or prefill the database with non-synthetic policies.
 
+A bounded synthetic live **evaluation batch** is a separate explicit command. It loads the private `.env`, forces a positive per-run USD cap (default USD 1.00), runs the existing 50-case synthetic set for at most `--limit` cases per variant (1-10), and writes a safe summary without prompts or secrets:
+
+```bash
+.venv/Scripts/python.exe scripts/run_live_evaluation.py --allow-live-calls --limit 5 --max-spend-usd 1.0
+```
+
+It writes `artifacts/live-evaluation.json` (ignored) and `docs/results/live-evaluation-summary.json`. Measured results for 2026-12-22 are recorded in `docs/VERIFICATION.md`. A small batch is not a broad accuracy claim and is not real auditor validation.
+
 ## Synthetic demo data and expected outputs
 
 - `audit_copilot/demo.py` supplies fixed synthetic records: cycle `demo-cycle`, item `demo-item`, asset `DEMO-001`, department `finance`, jurisdiction `IN-RJ`, audit date `2026-01-01`, and an approved transfer record.
-- `corpus/policies.json` contains 65 authored synthetic clauses, including 5 inactive clauses, with explicit department, jurisdiction, and effective-date metadata.
+- `corpus/company_policies.json` is the standalone demo corpus: 27 authored realistic company-style clauses (25 active, 2 inactive) with explicit department, jurisdiction, and effective-date metadata. The review UI labels it as an authored demo corpus, not an organization's policy.
+- `corpus/policies.json` contains 65 authored synthetic clauses, including 5 inactive clauses. It remains the synthetic fixture corpus used by the evaluation runner and the live policy database.
 - `FixtureLLM` returns a fixed reviewable proposal and refuses when grounded context is absent. It is a plumbing fixture, not a trained classifier.
 
 Expected normal path:
 1. Submit `demo` with cycle `demo-cycle`, item `demo-item`, and the synthetic question `approved transfer custody evidence effective dates physical presence` (the prefilled question can produce the low-relevance refusal instead).
 2. The investigation returns `AWAITING_REVIEW`.
-3. The UI shows allow-listed evidence records with SHA-256 hashes, applicable policy clauses, claim-level citations, and a clearly marked fixture-only result.
-4. Enter a nonempty human review note and approve. The state becomes `APPLIED`.
-5. Submit the identical approval again. The response returns the same receipt and does not create a second write.
-6. Reject a fresh proposal instead of approving it. The state becomes `REJECTED`, and a later approve attempt returns `409`.
+3. The UI shows allow-listed evidence records with SHA-256 hashes, applicable policy clauses, claim-level citations, a **Cost & latency** panel from the stored usage trace, and a clearly marked fixture-only result. For a refusal, the finding card shows the structured reason (`low_relevance`, missing policy context, empty evidence, conflicting evidence, or model insufficient) with a plain explanation.
+4. Optional human edit: change the finding cause or recommended action in the review card. Enter a nonempty review note and approve. The state becomes `APPLIED`; the record keeps the model draft and stores the reviewer edit with the review. Leave both fields unchanged to apply the draft.
+5. Submit the identical approval (including the same edit) again. The response returns the same receipt and does not create a second write.
+6. Stale-evidence drill: on a fresh proposal in demo mode, click **Demo: change asset record**, then approve with a note. The approval returns `409` and the UI shows the stale-evidence banner. Click **Investigate again** to create a new proposal from the current synthetic record, then approve it.
+7. Reject a fresh proposal instead of approving it. The state becomes `REJECTED`, and a later approve attempt returns `409`.
 
 ## Synthetic demo visuals
 
@@ -129,13 +141,13 @@ The demo GIF has four frames (2 seconds each, looping) made from those captures.
 
 **4:45–5:45 — Cost and reliability guardrails.** “The orchestration enforces a wall-time budget, call count, input-character limit, and output-token bound. Live mode uses Redis Lua scripts for shared concurrency, per-user rate limits, and daily spend reservations with settlement. It fails closed without Redis or verified prices. This is a guardrail, not an invoice guarantee.”
 
-**5:45–7:00 — Evaluation caveats and limitations.** “What I ran here is synthetic fixture engineering verification: 50 synthetic cases, 40 retrieval queries, and 30 single-labeller citation-support pairs. The fixture model is intentionally weak, so I do not claim model accuracy or semantic retrieval quality. No live model call, real auditor evaluation, production deployment, or production migration has occurred. Multi-agent mode remains opt-in and has no demonstrated advantage.”
+**5:45–7:00 — Evaluation caveats and limitations.** “This walkthrough uses the fixture model, so I do not claim model accuracy or semantic retrieval quality from it. The synthetic evaluation set has 50 cases, 40 retrieval queries, and 30 single-labeller citation-support pairs; a separate bounded live batch against Gemini ran on 2026-12-22 and is described in `docs/VERIFICATION.md`. A small batch is not a broad accuracy claim. No real auditor evaluation, production deployment, or production migration has occurred. Multi-agent mode remains opt-in and has no demonstrated advantage.”
 
 ## Likely interview questions and concise answers
 
 **Why use MCP?** It gives one narrow, auditable read-only boundary with six fixed tools. Authorization and asset binding happen server-side from cycle/item IDs.
 
-**How do you stop hallucinated citations?** Citations reference collected evidence IDs or retrieved clause IDs, and quoted text must match the source verbatim. Unfetched IDs or non-verbatim quotes are rejected. Verbatim matching does not prove the claim is logically supported; human review is still required.
+**How do you stop hallucinated citations?** Citations reference collected evidence IDs or retrieved clause IDs, and quoted values must exist in the fetched source. A JSON quote may use another key order or spacing, and a policy quote may differ only by whitespace; wrong values, wrong field/value pairings, fabricated quotes, and paraphrases are rejected. Unfetched IDs are rejected. Quote matching proves provenance, not logical support; human review is still required.
 
 **What does the retrieval score mean, and what is the recall@5 ceiling?** Each of the 40 synthetic fixture queries lists 6 relevant clauses, but retrieval returns top 5. Therefore recall@5 cannot exceed 5/6 (0.8333). The fixture retriever currently gets mean recall@5 0.8125, retrieves all 5 possible relevant clauses on most queries, and leaves 5 wrong-topic clauses across top-5 results. The miss log records at least one missing relevant ID per query; it does not mean zero relevant clauses were returned. These are fixture-only results, not live retrieval quality.
 
@@ -151,9 +163,9 @@ The demo GIF has four frames (2 seconds each, looping) made from those captures.
 
 **Why keep single-agent as the default?** The 50-case fixture set shows no multi-agent advantage, and fixture accuracy is poor for both modes. Multi-agent remains an opt-in comparison until real evaluated labels show a clear benefit.
 
-**What are the main limitations?** No live-provider output or real-auditor evaluation has run. Fixture results are engineering checks only. Evidence and policy citations prove provenance, not entailment. The SQLite journal is local and not encrypted. The service is not production-hardened or multi-tenant.
+**What are the main limitations?** No real-auditor evaluation has run. Fixture results are engineering checks only. A bounded live batch ran on five synthetic cases; it is not a full evaluation or a broad model-quality claim. Evidence and policy citations prove provenance, not entailment. The SQLite journal is local and not encrypted. The service is not production-hardened or multi-tenant.
 
-**What is not done?** No production deployment, no staging/production migration, no full live evaluation, and no independent second-labeller review. Real Redis integration tests (4/4) passed against a remote TLS service. A bounded synthetic live smoke passed on 2026-12-18 with 65 synthetic clauses ingested, one synthetic investigation, and three pre-model refusal checks; see `docs/VERIFICATION.md` for usage, latency, citations, and USD 0.316194 total conservative Redis cap accounting (free-tier billing is operator-confirmed, not invoice-verified). The remaining blockers are the unavailable second independent labeller (labels stay `synthetic, single labeller`), unapproved full live evaluation, and held pgvector iterative-scan benchmark and claim-support verifier. The AssetFlow branch `feature/audit-copilot-integration` remains local-only at `e852a1f`, and the exposed OpenAI key was revoked by the operator and never used.
+**What is not done?** No production deployment, no staging/production migration, no full live evaluation, and no independent second-human-labeller review. Real Redis integration tests passed against a remote TLS service. A bounded synthetic live smoke passed on 2026-12-18, and a bounded synthetic live evaluation batch ran on 2026-12-22; see `docs/VERIFICATION.md` and `docs/results/live-evaluation-summary.json`. The citation-support agreement file is an **AI second pass**, not a human reviewer; labels stay `synthetic, single labeller` until a second person labels the blinded CSV. The pgvector iterative-scan benchmark remains held. The AssetFlow branch `feature/audit-copilot-integration` remains local-only at `e852a1f`, and the exposed OpenAI key was revoked by the operator and never used.
 
 ## Cleanup
 

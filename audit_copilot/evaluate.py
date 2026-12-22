@@ -10,12 +10,19 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from .agents import FixtureLLM, investigate, investigate_single
+from .agents import (
+    FixtureLLM,
+    investigate,
+    investigate_single,
+    quote_matches_evidence,
+    quote_matches_policy,
+)
 from .assetflow import ScopeError
 from .config import Settings
 from .models import Investigate
 from .providers import LLM
 from .retrieval import DemoRetrieval, PgRetrieval, make_embedder
+from .telemetry import summarize_usage
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger(__name__)
@@ -129,6 +136,49 @@ def bootstrap_positive_ci(gold, predicted, iterations=1000, seed=20261115):
     return {name: {"low": percentile(v, 0.025), "high": percentile(v, 0.975)} for name, v in values.items()}
 
 
+def select_cases(all_cases, limit=None, sample="head"):
+    """Choose cases for a small run. Stratified covers categories in round-robin order."""
+    if limit is None:
+        return list(all_cases)
+    if sample == "head":
+        return list(all_cases[:limit])
+    if sample != "stratified":
+        raise ValueError("sample must be head or stratified")
+    groups = {}
+    order = []
+    for case in all_cases:
+        category = case["category"]
+        if category not in groups:
+            groups[category] = []
+            order.append(category)
+        groups[category].append(case)
+    picked = []
+    index = 0
+    while len(picked) < limit:
+        added = False
+        for category in order:
+            if index < len(groups[category]):
+                picked.append(groups[category][index])
+                added = True
+                if len(picked) >= limit:
+                    break
+        if not added:
+            break
+        index += 1
+    return picked
+
+
+def _known_cost(usage):
+    costs = [
+        row.get("cost_usd")
+        for row in usage
+        if isinstance(row.get("cost_usd"), (int, float))
+        and not isinstance(row.get("cost_usd"), bool)
+    ]
+    unpriced = sum(row.get("cost_usd") is None for row in usage)
+    return round(sum(costs), 9), unpriced
+
+
 def citation_support_evaluation():
     pairs = json.loads((ROOT / "evals/citation_support.json").read_text())
     clauses = {row["id"]: row["text"] for row in json.loads((ROOT / "corpus/policies.json").read_text()) if row.get("active", True)}
@@ -137,7 +187,7 @@ def citation_support_evaluation():
     records = []
     for pair in pairs:
         source = clauses.get(pair["source_id"])
-        exists = source is not None and pair["quote"] in source
+        exists = source is not None and quote_matches_policy(pair["quote"], source)
         verified.append(exists)
         human.append(bool(pair["single_labeller_supported"]))
         records.append({"id":pair["id"],"citation_verified":exists,"single_labeller_supported":bool(pair["single_labeller_supported"])})
@@ -145,9 +195,14 @@ def citation_support_evaluation():
     prediction = ["supported" if x else "unsupported" for x in verified]
     metrics = classification(gold, prediction)
     support = metrics["per_class"].get("supported", {})
+    agreement_path = ROOT / "evals/citation_support_agreement.json"
+    second_pass_agreement = (
+        json.loads(agreement_path.read_text()) if agreement_path.exists() else None
+    )
     return {
         "pairs": len(pairs),
         "label_provenance": "synthetic, single labeller",
+        "second_pass_agreement": second_pass_agreement,
         "citation_existence_precision": sum(verified) / len(verified) if verified else None,
         "synthetic_single_labeller_claim_support": {
             "precision": support.get("precision"),
@@ -176,14 +231,19 @@ async def case_run(case, variant, retrieval, llm, relevance_threshold=0.45):
     )
 
 
-async def evaluate(mode="fixture", limit=None):
+async def evaluate(mode="fixture", limit=None, *, spend_limiter=None, sample="head"):
     settings = Settings.env()
     retriever = (
         DemoRetrieval()
         if mode == "fixture"
-        else PgRetrieval(settings.database_url, make_embedder(settings))
+        else PgRetrieval(
+            settings.database_url,
+            make_embedder(settings, spend_limiter=spend_limiter),
+        )
     )
-    cases = json.loads((ROOT / "evals/cases.json").read_text())[:limit]
+    cases = select_cases(
+        json.loads((ROOT / "evals/cases.json").read_text()), limit, sample
+    )
     queries = json.loads((ROOT / "evals/retrieval.json").read_text())[:limit]
     unknown = json.loads((ROOT / "evals/refusals.json").read_text())[:limit]
     retrieval_k = 5
@@ -237,6 +297,7 @@ async def evaluate(mode="fixture", limit=None):
         )
     variants = {}
     traces = []
+    all_usage = []
     for variant in ("single", "multi", "multi_no_retrieval"):
         predicted = []
         durations = []
@@ -249,52 +310,69 @@ async def evaluate(mode="fixture", limit=None):
         all_claim_cites = 0
         unsupported_claims = 0
         for case in cases:
-            llm = FixtureLLM() if mode == "fixture" else LLM(settings)
+            llm = (
+                FixtureLLM()
+                if mode == "fixture"
+                else LLM(settings, spend_limiter=spend_limiter)
+            )
             started = time.monotonic()
+            trace = {"case": case["id"], "variant": variant}
             try:
                 result = await case_run(
                     case, variant, retriever, llm, settings.relevance_threshold
                 )
                 prediction = result["finding"]["category"]
                 source = {c["id"]: c["text"] for c in result["clauses"]}
-                evidence_source = {
-                    e["id"]: json.dumps(e["data"], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-                    for e in result["evidence"]
-                }
+                evidence_source = {e["id"]: e["data"] for e in result["evidence"]}
                 for claim in result["finding"].get("claims", []):
                     unsupported_claims += int(claim["support_status"] == "unsupported")
                     for citation in claim["citations"]:
                         all_claim_cites += 1
-                        candidate = (
-                            evidence_source.get(citation["source_id"])
-                            if citation["source_type"] == "evidence"
-                            else source.get(citation["source_id"])
-                        )
-                        valid_claim_cites += int(candidate is not None and citation["quote"] in candidate)
+                        if citation["source_type"] == "evidence":
+                            candidate = evidence_source.get(citation["source_id"])
+                            valid = candidate is not None and quote_matches_evidence(
+                                citation["quote"], candidate
+                            )
+                        else:
+                            candidate = source.get(citation["source_id"])
+                            valid = candidate is not None and quote_matches_policy(
+                                citation["quote"], candidate
+                            )
+                        valid_claim_cites += int(valid)
                 for ref in result["finding"]["policy_refs"]:
                     all_cites += 1
                     valid_cites += int(
                         ref["clause_id"] in source
-                        and ref["quote"] in source[ref["clause_id"]]
+                        and quote_matches_policy(ref["quote"], source[ref["clause_id"]])
                     )
                     relevant_cites += int(ref["clause_id"] in case["relevant"])
-                traces.append(
-                    {"case": case["id"], "variant": variant, "result": result}
-                )
+                trace["result"] = result
             except Exception as e:
                 prediction = "error"
                 errors += 1
-                traces.append(
+                trace.update(
                     {
-                        "case": case["id"],
-                        "variant": variant,
                         "error_type": type(e).__name__,
+                        "error_message": str(e)[:300],
                     }
                 )
+            elapsed = time.monotonic() - started
+            case_usage = getattr(getattr(llm, "budget", None), "usage", [])
+            case_cost, case_unpriced = _known_cost(case_usage)
+            trace.update(
+                {
+                    "seconds": round(elapsed, 3),
+                    "known_generation_cost_usd": case_cost,
+                    "unpriced_generation_calls": case_unpriced,
+                }
+            )
+            traces.append(trace)
             predicted.append(prediction)
-            durations.append(time.monotonic() - started)
-            usage.extend(getattr(getattr(llm, "budget", None), "usage", []))
+            durations.append(elapsed)
+            usage.extend(case_usage)
+            all_usage.extend(case_usage)
         metrics = classification([c["category"] for c in cases], predicted)
+        known_cost, unpriced_calls = _known_cost(usage)
         variants[variant] = {
             **metrics,
             "claim_scope": "ENGINEERING FIXTURE HARNESS ONLY; NOT MODEL QUALITY" if mode == "fixture" else "SYNTHETIC LABELLED EVALUATION; NOT REAL AUDITOR VALIDATION",
@@ -313,17 +391,24 @@ async def evaluate(mode="fixture", limit=None):
             "labelled_citation_relevance_precision": relevant_cites / all_cites
             if all_cites
             else None,
+            "mean_seconds": sum(durations) / len(durations) if durations else None,
             "p95_seconds": percentile(durations, 0.95),
             "usage": usage,
             "generation_cost_usd": sum(x["cost_usd"] for x in usage)
             if usage and all(x["cost_usd"] is not None for x in usage)
             else None,
+            "known_generation_cost_usd": known_cost,
+            "unpriced_generation_calls": unpriced_calls,
             "total_cost_usd": None,  # Embedding billing is not supplied by the API.
         }
     refusals = []
     base = cases[0]
     for q in unknown:
-        llm = FixtureLLM() if mode == "fixture" else LLM(settings)
+        llm = (
+            FixtureLLM()
+            if mode == "fixture"
+            else LLM(settings, spend_limiter=spend_limiter)
+        )
         try:
             result = await case_run(
                 {**base, "question": q["question"]},
@@ -333,10 +418,23 @@ async def evaluate(mode="fixture", limit=None):
                 settings.relevance_threshold,
             )
             refusals.append(
-                {"id": q["id"], "refused": result["finding"]["refused"], "error": False}
+                {
+                    "id": q["id"],
+                    "refused": result["finding"]["refused"],
+                    "refusal_reason": result["finding"].get("refusal_reason"),
+                    "error": False,
+                }
             )
         except Exception:
-            refusals.append({"id": q["id"], "refused": False, "error": True})
+            refusals.append(
+                {
+                    "id": q["id"],
+                    "refused": False,
+                    "refusal_reason": None,
+                    "error": True,
+                }
+            )
+        all_usage.extend(getattr(getattr(llm, "budget", None), "usage", []))
     return {
         "mode": mode,
         "claim_scope": "ENGINEERING FIXTURE HARNESS ONLY; NOT MODEL QUALITY"
@@ -379,6 +477,14 @@ async def evaluate(mode="fixture", limit=None):
         "variants": variants,
         "refusals": refusals,
         "refusal_rate": sum(x["refused"] for x in refusals) / len(refusals),
+        "usage_totals": summarize_usage(all_usage, [], None),
+        "known_generation_cost_usd": _known_cost(all_usage)[0],
+        "unpriced_generation_calls": _known_cost(all_usage)[1],
+        "sample": sample,
+        "case_ids": [case["id"] for case in cases],
+        "models_used": sorted(
+            {row.get("model") for row in all_usage if row.get("model")}
+        ),
         "traces": traces,
         "limitations": [
             "Authored synthetic policy and gold labels need independent review.",
@@ -399,6 +505,7 @@ def main():
     p.add_argument("--allow-paid-llm", action="store_true")
     p.add_argument("--output", default="artifacts/evaluation.json")
     p.add_argument("--limit", type=int)
+    p.add_argument("--sample", choices=["head", "stratified"], default="head")
     args = p.parse_args()
     if args.mode == "live" and not args.allow_paid_llm:
         p.error(
@@ -406,7 +513,7 @@ def main():
         )
     if args.limit is not None and args.limit < 1:
         p.error("--limit must be positive")
-    result = asyncio.run(evaluate(args.mode, args.limit))
+    result = asyncio.run(evaluate(args.mode, args.limit, sample=args.sample))
     path = Path(args.output)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result, indent=2) + "\n")

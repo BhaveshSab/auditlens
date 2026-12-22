@@ -16,8 +16,9 @@ from .mcp_client import gateway
 from .models import Investigate, Review, ToolArgs
 from .limits import DailySpendExceeded, LimitExceeded, LocalDemoLimits, RedisLimits, SpendPricingRequired
 from .providers import LLM
-from .retrieval import DemoRetrieval, PgRetrieval, make_embedder
+from .retrieval import COMPANY_CORPUS, DemoRetrieval, PgRetrieval, make_embedder
 from .store import StateConflict, Store
+from .telemetry import summarize_usage
 
 
 @dataclass
@@ -25,6 +26,18 @@ class Context:
     user: dict
     api: object
     token: str
+
+
+def _same_review(stored, req):
+    """Compare review bodies while staying compatible with pre-edit rows."""
+    if not isinstance(stored, dict):
+        return False
+    current = req.model_dump()
+    return (
+        stored.get("action") == current["action"]
+        and stored.get("note") == current["note"]
+        and stored.get("finding_edit") == current.get("finding_edit")
+    )
 
 
 def create_app(
@@ -57,7 +70,7 @@ def create_app(
         raise ValueError("Redis-backed distributed limits are required outside demo mode")
     app.state.limits = shared_limits
     retrieval = retrieval or (
-        DemoRetrieval()
+        DemoRetrieval(corpus_path=COMPANY_CORPUS)
         if s.mode == "demo"
         else PgRetrieval(
             s.database_url,
@@ -208,6 +221,12 @@ def create_app(
                     local_gateway() if s.mode == "demo" else gateway(token, settings)
                 )
             )
+            embedding_usage = getattr(
+                getattr(retrieval, "embedder", None), "usage", None
+            )
+            embedding_start = (
+                len(embedding_usage) if isinstance(embedding_usage, list) else 0
+            )
             started = time.monotonic()
             async with asyncio.timeout(s.max_seconds):
                 async with factory(c.token, s) as tools:
@@ -218,13 +237,24 @@ def create_app(
             item_evidence = next(
                 e["data"] for e in data["evidence"] if e["tool"] == "get_audit_item"
             )
+            elapsed = time.monotonic() - started
+            usage = getattr(getattr(llm, "budget", None), "usage", [])
+            new_embedding_usage = (
+                embedding_usage[embedding_start:]
+                if isinstance(embedding_usage, list)
+                else []
+            )
             data.update(
                 {
                     "request": req.model_dump(),
                     "item_updated_at": item_evidence["updatedAt"],
                     "mode": s.mode,
-                    "elapsed_seconds": time.monotonic() - started,
-                    "usage": getattr(getattr(llm, "budget", None), "usage", []),
+                    "elapsed_seconds": elapsed,
+                    "usage": usage,
+                    "embedding_usage": new_embedding_usage,
+                    "telemetry": summarize_usage(
+                        usage, new_embedding_usage, elapsed
+                    ),
                     "verification": "fixture-only"
                     if s.mode == "demo"
                     else "live-provider-output-not-independently-adjudicated",
@@ -246,16 +276,24 @@ def create_app(
     async def delete_finding(fid: str, c: Context = Depends(auth)):
         return store.delete(fid, c.user["id"])
 
+    if s.mode == "demo":
+
+        @app.post("/api/demo/change-asset")
+        async def demo_change_asset(c: Context = Depends(auth)):
+            """Synthetic-only helper for the stale-evidence review drill."""
+            version = demo.simulate_change()
+            return {"changed": True, "updatedAt": version, "demo": True}
+
     @app.post("/api/findings/{fid}/review")
     async def review(fid: str, req: Review, c: Context = Depends(auth)):
         row = store.get(fid, c.user["id"])
         payload = row["payload"]
         f = payload["finding"]
         if row["state"] == "APPLIED":
-            if row["review"] != req.model_dump():
+            if not _same_review(row["review"], req):
                 raise StateConflict("Decision already applied with a different review")
             return row
-        if row["state"] == "APPLYING" and row["review"] != req.model_dump():
+        if row["state"] == "APPLYING" and not _same_review(row["review"], req):
             raise StateConflict("Retry must use the original approval and note")
         if time.time() - row["created"] > 86400 and row["state"] != "APPLYING":
             raise StateConflict("Proposal expired; reinvestigate")
@@ -266,6 +304,16 @@ def create_app(
             return store.get(fid, c.user["id"])
         if f["refused"] or f["result"] is None:
             raise StateConflict("Refused findings cannot be applied")
+        edit = req.finding_edit
+        approved = (
+            {
+                **f,
+                "cause": edit.cause,
+                "recommended_action": edit.recommended_action,
+            }
+            if edit is not None
+            else f
+        )
         args = ToolArgs(
             cycle_id=payload["request"]["cycle_id"],
             item_id=payload["request"]["item_id"],
@@ -287,10 +335,10 @@ def create_app(
             args,
             fid,
             payload["item_updated_at"],
-            f["result"],
+            approved["result"],
             req.note,
-            f["evidence_ids"],
-            [r["clause_id"] for r in f["policy_refs"]],
+            approved["evidence_ids"],
+            [r["clause_id"] for r in approved["policy_refs"]],
         )
         store.transition(
             fid,

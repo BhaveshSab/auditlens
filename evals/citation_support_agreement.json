@@ -1,0 +1,11 @@
+{
+  "label_provenance": "synthetic, single original labeller; independent blinded AI label pass (not a human reviewer)",
+  "second_labeller_kind": "ai",
+  "second_labeller_name": "gemini-3.5-flash-lite temperature=0 blinded independent call",
+  "n": 30,
+  "raw_agreement": 0.9666666666666667,
+  "cohen_kappa": 0.9333333333333333,
+  "agreements": 29,
+  "disagreements": 1,
+  "interpretation": "Independent blinded AI label-pass agreement only; not independent human review and not proof of policy-owner or auditor validity."
+}

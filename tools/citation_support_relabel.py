@@ -38,7 +38,11 @@ def prepare_sample(output: Path, sample_size: int = 10, seed: int = 20261115):
     return [row["id"] for row in chosen]
 
 
-def agreement_report(labels_path: Path):
+def agreement_report(
+    labels_path: Path, *, second_labeller_kind="operator", labeller_name=""
+):
+    if second_labeller_kind not in {"human", "ai", "operator"}:
+        raise ValueError("second_labeller_kind must be human, ai or operator")
     first = {
         row["id"]: bool(row["single_labeller_supported"])
         for row in json.loads(PAIRS.read_text())
@@ -63,14 +67,32 @@ def agreement_report(labels_path: Path):
     p_second = sum(second) / n
     expected = p_first * p_second + (1 - p_first) * (1 - p_second)
     kappa = (observed - expected) / (1 - expected) if expected < 1 else (1.0 if observed == 1 else 0.0)
+    provenance = {
+        "human": "synthetic, single labeller; second independent human labeller",
+        "ai": (
+            "synthetic, single original labeller; independent blinded AI label pass "
+            "(not a human reviewer)"
+        ),
+        "operator": "synthetic, single labeller; second-labeller sample pending/entered by operator",
+    }[second_labeller_kind]
+    interpretation = {
+        "human": "Small-sample human agreement only; not proof of policy-owner or auditor validity.",
+        "ai": (
+            "Independent blinded AI label-pass agreement only; not independent human "
+            "review and not proof of policy-owner or auditor validity."
+        ),
+        "operator": "Small-sample agreement only; not proof of policy-owner or auditor validity.",
+    }[second_labeller_kind]
     return {
-        "label_provenance": "synthetic, single labeller; second-labeller sample pending/entered by operator",
+        "label_provenance": provenance,
+        "second_labeller_kind": second_labeller_kind,
+        "second_labeller_name": labeller_name or "unspecified",
         "n": n,
         "raw_agreement": observed,
         "cohen_kappa": kappa,
         "agreements": sum(a == b for a, b in zip(first_sample, second, strict=True)),
         "disagreements": sum(a != b for a, b in zip(first_sample, second, strict=True)),
-        "interpretation": "Small-sample agreement only; not proof of policy-owner or auditor validity.",
+        "interpretation": interpretation,
     }
 
 
@@ -80,9 +102,34 @@ def main():
     parser.add_argument("--seed", type=int, default=20261115)
     parser.add_argument("--output", type=Path, default=ROOT / "evals/citation_support_second_labeller.csv")
     parser.add_argument("--agreement", type=Path, help="Completed blinded CSV to score")
+    parser.add_argument(
+        "--labeller-kind",
+        choices=("human", "ai", "operator"),
+        default="operator",
+        help="Who supplied the second labels (reported in provenance)",
+    )
+    parser.add_argument(
+        "--labeller-name",
+        default="",
+        help="Optional labeller or model identifier for provenance",
+    )
+    parser.add_argument(
+        "--agreement-output",
+        type=Path,
+        help="Optional path to write the agreement JSON report",
+    )
     args = parser.parse_args()
     if args.agreement:
-        print(json.dumps(agreement_report(args.agreement), indent=2))
+        report = agreement_report(
+            args.agreement,
+            second_labeller_kind=args.labeller_kind,
+            labeller_name=args.labeller_name,
+        )
+        rendered = json.dumps(report, indent=2) + "\n"
+        if args.agreement_output:
+            args.agreement_output.parent.mkdir(parents=True, exist_ok=True)
+            args.agreement_output.write_text(rendered, encoding="utf-8")
+        print(rendered, end="")
     else:
         ids = prepare_sample(args.output, args.sample_size, args.seed)
         print(json.dumps({"output": str(args.output), "sample_ids": ids, "blind": True}, indent=2))

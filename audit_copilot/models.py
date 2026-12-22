@@ -136,6 +136,16 @@ class Claim(Strict):
     support_reasons: list[str] = Field(default_factory=list, max_length=8)
 
 
+class ClaimVerification(Strict):
+    claim_index: int = Field(ge=0, le=23)
+    support_status: Literal["citation_verified", "unsupported"]
+    support_reasons: list[str] = Field(default_factory=list, max_length=8)
+
+
+class VerificationReport(Strict):
+    claims: list[ClaimVerification] = Field(max_length=24)
+
+
 class Fact(Strict):
     evidence_id: str
     quote: str = Field(min_length=1, max_length=2000)
@@ -205,9 +215,24 @@ class Finding(Strict):
         return self
 
 
+class FindingEdit(Strict):
+    """Reviewer-edited finding text. The model draft is stored separately."""
+
+    cause: str = Field(min_length=1, max_length=3000)
+    recommended_action: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("cause", "recommended_action")
+    @classmethod
+    def nonblank(cls, value):
+        if not value.strip():
+            raise ValueError("Reviewer edit fields must not be blank")
+        return value
+
+
 class Review(Strict):
     action: Literal["approve", "reject"]
     note: str = Field(min_length=1, max_length=2000)
+    finding_edit: FindingEdit | None = None
 
     @field_validator("note")
     @classmethod
@@ -215,6 +240,12 @@ class Review(Strict):
         if not value.strip():
             raise ValueError("A nonblank human review note is required")
         return value
+
+    @model_validator(mode="after")
+    def edit_only_on_approve(self):
+        if self.action == "reject" and self.finding_edit is not None:
+            raise ValueError("Finding edits are only accepted on approval")
+        return self
 
 
 class ToolArgs(Strict):

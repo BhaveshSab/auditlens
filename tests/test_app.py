@@ -191,6 +191,118 @@ async def test_delete_finding_cleanup_path(client, app):
     assert blocked.status_code == 409
 
 
+async def test_reviewer_edit_is_stored_with_model_draft_and_is_idempotent(client):
+    row = await propose(client)
+    draft = row["payload"]["finding"]
+    edit = {
+        "cause": "Reviewer confirmed the transfer dates and receiving custodian.",
+        "recommended_action": "Contact the custodian and record the physical count.",
+    }
+    body = {
+        "action": "approve",
+        "note": "Approved after checking the source records",
+        "finding_edit": edit,
+    }
+    r = await client.post(f"/api/findings/{row['id']}/review", json=body)
+    assert r.status_code == 200, r.text
+    applied = r.json()
+    assert applied["state"] == "APPLIED"
+    assert applied["review"]["finding_edit"] == edit
+    # The model draft is retained unchanged next to the reviewer edit.
+    assert applied["payload"]["finding"]["cause"] == draft["cause"]
+    assert (
+        applied["payload"]["finding"]["recommended_action"]
+        == draft["recommended_action"]
+    )
+    retry = await client.post(f"/api/findings/{row['id']}/review", json=body)
+    assert retry.status_code == 200
+    assert retry.json()["receipt"] == applied["receipt"]
+    changed = await client.post(
+        f"/api/findings/{row['id']}/review",
+        json={**body, "finding_edit": {**edit, "cause": "Different edit"}},
+    )
+    assert changed.status_code == 409
+
+
+async def test_reviewer_edit_validation_and_reject_rules(client):
+    row = await propose(client)
+    for edit, code in [
+        ({"cause": "   ", "recommended_action": "Ask a human"}, 422),
+        (
+            {"cause": "Contact alice@example.test", "recommended_action": "Ask a human"},
+            422,
+        ),
+    ]:
+        r = await client.post(
+            f"/api/findings/{row['id']}/review",
+            json={"action": "approve", "note": "Checked", "finding_edit": edit},
+        )
+        assert r.status_code == code
+    reject = await client.post(
+        f"/api/findings/{row['id']}/review",
+        json={
+            "action": "reject",
+            "note": "Not enough evidence",
+            "finding_edit": {"cause": "Edited", "recommended_action": "Retry"},
+        },
+    )
+    assert reject.status_code == 422
+
+
+async def test_demo_stale_change_drill_blocks_then_reinvestigates(client, app):
+    row = await propose(client)
+    changed = await client.post("/api/demo/change-asset")
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["changed"] is True
+    blocked = await client.post(
+        f"/api/findings/{row['id']}/review",
+        json={"action": "approve", "note": "Approve after change"},
+    )
+    assert blocked.status_code == 409
+    assert "changed since investigation" in blocked.json()["detail"].lower()
+    assert not app.state.demo.applied
+    fresh = await propose(client)
+    assert fresh["id"] != row["id"]
+    assert fresh["payload"]["item_updated_at"] != row["payload"]["item_updated_at"]
+    assert fresh["payload"]["evidence"][0]["record_hash"] != row["payload"]["evidence"][0]["record_hash"]
+    approved = await client.post(
+        f"/api/findings/{fresh['id']}/review",
+        json={"action": "approve", "note": "Reviewed current records"},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["state"] == "APPLIED"
+
+
+async def test_telemetry_company_corpus_and_refusal_reason_in_payload(client):
+    row = await propose(client)
+    payload = row["payload"]
+    telemetry = payload["telemetry"]
+    assert telemetry["generation_calls"] == 0
+    assert telemetry["embedding_calls"] == 0
+    assert telemetry["input_tokens"] == 0
+    assert telemetry["total_cost_usd"] == 0.0
+    assert telemetry["cost_complete"] is True
+    assert telemetry["elapsed_seconds"] >= 0
+    assert payload["clauses"]
+    assert all(c["id"].startswith("AF-POL-") for c in payload["clauses"])
+    assert any("authored-company-demo-policy" in c["source"] for c in payload["clauses"])
+
+    refused = await client.post(
+        "/api/investigations",
+        json={
+            "cycle_id": "demo-cycle",
+            "item_id": "demo-item",
+            "question": "zyxwvutsrqponmlkjihg",
+        },
+    )
+    assert refused.status_code == 201, refused.text
+    body = refused.json()
+    assert body["state"] == "REFUSED"
+    assert body["payload"]["finding"]["refused"] is True
+    assert body["payload"]["finding"]["refusal_reason"] == "low_relevance"
+    assert body["payload"]["telemetry"]["generation_calls"] == 0
+
+
 async def test_health_checks_live_provider_and_caches(tmp_path, monkeypatch):
     from audit_copilot.limits import LocalDemoLimits
     from audit_copilot.providers import LLM

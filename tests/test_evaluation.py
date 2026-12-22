@@ -1,6 +1,38 @@
 import pytest
 
-from audit_copilot.evaluate import classification, evaluate, percentile
+from audit_copilot.evaluate import classification, evaluate, percentile, select_cases
+
+
+def test_stratified_small_batch_covers_each_category_once():
+    import json
+    from pathlib import Path
+
+    cases = json.loads((Path(__file__).resolve().parents[1] / "evals/cases.json").read_text())
+    picked = select_cases(cases, 8, "stratified")
+    assert [c["category"] for c in picked] == [
+        "clean",
+        "transferred",
+        "maintenance",
+        "disposed",
+        "missing",
+        "damaged",
+        "duplicate_tag",
+        "insufficient_evidence",
+    ]
+    assert [c["id"] for c in select_cases(cases, 5, "stratified")] == [
+        "case-01",
+        "case-11",
+        "case-15",
+        "case-19",
+        "case-22",
+    ]
+    assert [c["id"] for c in select_cases(cases, 5, "head")] == [
+        "case-01",
+        "case-02",
+        "case-03",
+        "case-04",
+        "case-05",
+    ]
 
 
 def test_metrics_not_manufactured():
