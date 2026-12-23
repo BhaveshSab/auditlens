@@ -729,7 +729,8 @@ Injection cases are `case-46`..`case-60` (`prompt_injection_in_record`; 15 recor
 - `ruff check audit_copilot tests tools scripts`: **passed**.
 - Nested-quote matcher unit tests in `tests/test_quote_matching.py`: passed as part of the suite; no live quote-failure error recurred.
 - Disposable local AssetFlow integration probe (fixture LLM; not live provider; no paid call) passed on 2026-12-22 as recorded above; no new remote or paid integration run was made in this pass.
-- GitHub Actions on `e569816`: run `51266766179`, all three jobs **success** (`offline`, `redis-integration`, `integration-probe`). The final results/docs commit CI status is verified after push and recorded below.
+- GitHub Actions on `e569816`: run `51266766179`, all three jobs **success** (`offline`, `redis-integration`, `integration-probe`).
+- GitHub Actions on the results/docs commit `16da498`: run `51416199870`, all three jobs **success** (`offline`, `redis-integration`, `integration-probe`), confirmed after push.
 
 ### Still blocked / not done
 
