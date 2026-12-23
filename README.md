@@ -4,9 +4,9 @@ Evidence-grounded audit investigations with **official MCP**, **PostgreSQL full-
 
 ## 🎬 Demo video
 
-[![Watch the AuditLens live walkthrough](docs/demo/auditlens-demo-poster.jpg)](docs/demo/auditlens-demo.mp4)
+[![Watch the AuditLens live walkthrough](docs/demo/auditlens-demo-poster.jpg)](https://bhaveshsab.github.io/auditlens/demo/)
 
-**▶ [Watch the AuditLens walkthrough (2 min 57 s)](docs/demo/auditlens-demo.mp4)** — live run with real DeepSeek calls on synthetic records: connect, investigate, claims and quote checks, cost and latency, evidence trail, human edit and approve, reject, the refusal gate, and the stale-evidence 409 guard.
+**▶ [Watch the AuditLens walkthrough (2 min 57 s)](https://bhaveshsab.github.io/auditlens/demo/)** — live run with real DeepSeek calls on synthetic records: connect, investigate, claims and quote checks, cost and latency, evidence trail, human edit and approve, reject, the refusal gate, and the stale-evidence 409 guard.
 
 ## Delivery and verification status
 
