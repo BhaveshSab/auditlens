@@ -2,6 +2,12 @@
 
 Evidence-grounded audit investigations with **official MCP**, **PostgreSQL full-text + pgvector retrieval**, capability-separated agents, and **explicit human review**. Includes a React review workspace and an opt-in panel inside AssetFlow's audit-item screen.
 
+## 🎬 Demo video
+
+[![Watch the AuditLens live walkthrough](docs/demo/auditlens-demo-poster.jpg)](docs/demo/auditlens-demo.mp4)
+
+**▶ [Watch the AuditLens walkthrough (2 min 57 s)](docs/demo/auditlens-demo.mp4)** — live run with real DeepSeek calls on synthetic records: connect, investigate, claims and quote checks, cost and latency, evidence trail, human edit and approve, reject, the refusal gate, and the stale-evidence 409 guard.
+
 ## Delivery and verification status
 
 - **Implemented locally:** refusal gate, claim-level citation verification, 62 synthetic evaluation cases, digest-based stale-evidence checks, Redis-backed concurrency/rate limits and daily spend reservations (chat + embeddings), strict provider JSON schema output with Pydantic validation retained, input-field allow-listing, and review UI support. Evidence quotes use a JSON-aware matcher: the same fields and values in another key order, spacing or a fragment are accepted; changed values, wrong field/value pairings and paraphrases are rejected. Policy quotes allow whitespace differences only. The shared finding prompt treats a recorded `VERIFIED` result with no conflicting record as `clean` plus human confirmation of physical presence. Per-investigation call budget is 8, and evaluation error traces keep a short error message. The review UI shows structured refusal reasons, a per-investigation cost/latency panel from stored usage traces, optional reviewer edits stored beside the model draft, and a demo stale-evidence drill. The standalone demo uses a 27-clause realistic company-style corpus (`corpus/company_policies.json`); the 67-clause synthetic corpus (including 2 malicious clauses for policy-injection tests) is the evaluation set.
