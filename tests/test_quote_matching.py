@@ -61,6 +61,28 @@ def test_reordered_and_spaced_json_quotes_match_the_same_record():
             ]
         },
     )
+    # One list item copied without its {"items": [...]} wrapper.
+    nested_source = {
+        "items": [
+            {
+                "holderUserId": "synthetic-custodian",
+                "id": "alloc-4",
+                "status": "ACTIVE",
+            }
+        ]
+    }
+    assert quote_matches_evidence(
+        '{"id":"alloc-4","status":"ACTIVE","holderUserId":"synthetic-custodian"}',
+        nested_source,
+    )
+    assert not quote_matches_evidence(
+        '{"id":"alloc-4","status":"MISSING","holderUserId":"synthetic-custodian"}',
+        nested_source,
+    )
+    assert not quote_matches_evidence(
+        '{"id":"alloc-9","status":"ACTIVE","holderUserId":"synthetic-custodian"}',
+        nested_source,
+    )
 
 
 def test_fabricated_or_wrongly_paired_quotes_are_rejected():

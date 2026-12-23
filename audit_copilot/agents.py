@@ -132,12 +132,29 @@ def _is_json_subset(quoted, source):
     return quoted is None and source is None
 
 
+def _nested_json_subset(quoted, source):
+    """True when quoted is a JSON subset of source or of a nested item in source.
+
+    Models often quote one list item without its enclosing list wrapper, such as
+    an allocation object inside {"items": [...]}. The quote must still match the
+    same fields and values of one real nested object.
+    """
+    if _is_json_subset(quoted, source):
+        return True
+    if isinstance(source, dict):
+        return any(_nested_json_subset(quoted, value) for value in source.values())
+    if isinstance(source, list):
+        return any(_nested_json_subset(quoted, item) for item in source)
+    return False
+
+
 def quote_matches_evidence(quote, data):
     """Check a model quote against fetched record data.
 
-    Accepts an exact substring, whitespace-normalized match, or the same JSON
-    fields/values in another key order (Gemini often reorders object keys).
-    Fabricated values and wrong field/value pairings still fail.
+    Accepts an exact substring, whitespace-normalized match, the same JSON
+    fields/values in another key order (Gemini often reorders object keys), or
+    one nested object copied without its list wrapper. Fabricated values and
+    wrong field/value pairings still fail.
     """
     if not isinstance(quote, str) or not quote.strip():
         return False
@@ -149,7 +166,7 @@ def quote_matches_evidence(quote, data):
             parsed = json.loads(candidate)
         except (TypeError, ValueError):
             continue
-        if isinstance(parsed, (dict, list)) and _is_json_subset(parsed, data):
+        if isinstance(parsed, (dict, list)) and _nested_json_subset(parsed, data):
             return True
     return False
 
