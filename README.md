@@ -10,7 +10,7 @@ Evidence-grounded audit investigations with **official MCP**, **PostgreSQL full-
 
 ## If you want to test it
 
-The deployed live instance is **https://auditlens-pi.vercel.app/** (also reachable at https://www.bhaveshsabnani.tech/auditlens/): `COPILOT_MODE=live`, real DeepSeek chat (`deepseek-flash`) + Gemini embeddings, read-only against the deployed AssetFlow audit data. One investigation takes about 35–40 s and costs roughly USD 0.002.
+The deployed live instance is **https://auditlens-pi.vercel.app/** (also reachable at https://www.bhaveshsabnani.tech/auditlens/): `COPILOT_MODE=live`, real DeepSeek chat (`deepseek-flash`) + Gemini embeddings, read-only against the deployed AssetFlow audit data. One investigation takes about 35–40 s and costs roughly USD 0.002. The same test values are shown inside the app, in the **"If you want to test it"** card below the Investigate form, with a **Use these test values** button that fills the cycle, item and question fields.
 
 **Step 1 — get an AssetFlow bearer token.** The token field expects an existing **ADMIN or ASSET_MANAGER** AssetFlow JWT (the hint under the field reads *Current ADMIN or ASSET_MANAGER permissions required*). Sign in with the seeded demo manager account on the deployed AssetFlow API and copy the `token` from the response:
 

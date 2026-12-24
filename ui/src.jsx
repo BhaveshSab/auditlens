@@ -26,6 +26,37 @@ function cost(value, complete){
 
 const BASE = typeof window !== 'undefined' && window.location.pathname.startsWith('/auditlens') ? '/auditlens' : '';
 
+// Live-mode smoke test values (deployed demo data). Shown in the app under
+// "If you want to test it" so a visitor can try the live service without
+// hunting for IDs.
+const TEST = {
+  cycle: 'cmy1arlbl000508l2dzmdxy67',
+  item: 'cmy1arloe000608l2vs99qm6o',
+  question: 'Investigate missing asset transfer custody evidence and human approval policy.',
+  curl: 'curl -s https://www.bhaveshsabnani.tech/assetflow/api/auth/login \\\n  -H "Content-Type: application/json" \\\n  -d \'{"email":"manager@assetflow.com","password":"password123"}\'',
+};
+
+function TestCard({onUse}){
+  return <section className="card test" id="test-it">
+    <h2>If you want to test it</h2>
+    <p className="hint">Live-mode values for the deployed demo data. One run takes about 35–40 s and makes one real DeepSeek call (~USD 0.002).</p>
+    <dl className="kv">
+      <dt>AssetFlow bearer token</dt>
+      <dd>An existing <b>ADMIN</b> or <b>ASSET_MANAGER</b> AssetFlow JWT. Sign in with the seeded demo manager account <code>manager@assetflow.com</code> / <code>password123</code> and paste the <code>token</code> from the response:
+        <pre>{TEST.curl}</pre>
+      </dd>
+      <dt>Audit cycle ID</dt>
+      <dd><code className="val">{TEST.cycle}</code><small>Q4 2026 IT Asset Verification · OPEN · IT · IN-RJ</small></dd>
+      <dt>Audit item ID</dt>
+      <dd><code className="val">{TEST.item}</code><small>AF-0007 Chair · VERIFIED · ALLOCATED</small></dd>
+      <dt>Investigation question</dt>
+      <dd><code className="val">{TEST.question}</code></dd>
+    </dl>
+    <button type="button" onClick={onUse}>Use these test values</button>
+    <p className="hint">Expected result: <b>AWAITING_REVIEW</b> · clean / VERIFIED · confidence 0.86 · evidence E1–E5 · clause AF-01.2. To see the refusal gate, use cycle <code>cmy1aq0o6000208l5gkenmsy4</code> with item <code>cmy1aq11a000308l5bdee8xqe</code> (AF-0007 Chair, still PENDING): the service returns a structured <code>insufficient_evidence</code> refusal instead of inventing a mark.</p>
+  </section>;
+}
+
 function App(){
  const [token,setToken]=useState(''),[mode,setMode]=useState('loading'),[cycle,setCycle]=useState('demo-cycle'),[item,setItem]=useState('demo-item');
  const [question,setQuestion]=useState('Investigate missing asset transfer custody evidence and human approval policy.'),[rows,setRows]=useState([]),[selected,setSelected]=useState(null),[note,setNote]=useState(''),[error,setError]=useState(''),[stale,setStale]=useState(false),[busy,setBusy]=useState(false);
@@ -63,6 +94,7 @@ function App(){
  {error&&<div role="alert" className="error">{error}</div>}{stale&&<div role="status" className="error">Evidence changed since investigation. Approval was blocked. <button disabled={busy} onClick={()=>run(investigate)}>Investigate again</button></div>}
  <div className="grid"><aside><section className="card"><h2>01 / Connect</h2><label>AssetFlow bearer token<input type="password" autoComplete="off" value={token} onChange={e=>{setToken(e.target.value);setRows([]);setSelected(null);}} placeholder={mode==='demo'?'Enter demo':'Existing manager JWT'}/></label><p className="hint">Kept in memory only. {mode==='demo'?'Use “demo”. All records and decisions are synthetic.':'Current ADMIN or ASSET_MANAGER permissions required.'}</p><button disabled={busy||!token} onClick={()=>run(list)}>Load my investigations</button></section>
  <section className="card"><h2>02 / Investigate</h2><label>Audit cycle ID<input value={cycle} onChange={e=>setCycle(e.target.value)}/></label><label>Audit item ID<input value={item} onChange={e=>setItem(e.target.value)}/></label><label>Investigation question<textarea value={question} maxLength={2000} onChange={e=>setQuestion(e.target.value)}/></label><button className="primary" disabled={busy||!token} onClick={()=>run(investigate)}>{busy?'Working…':'Gather evidence →'}</button></section>
+ {mode!=='demo'&&<TestCard onUse={()=>{setCycle(TEST.cycle);setItem(TEST.item);setQuestion(TEST.question);}}/>}
  <section className="card"><h2>Recent investigations</h2>{rows.length===0?<p className="hint">Your investigations will appear here.</p>:rows.map(r=><button className="row" key={r.id} disabled={busy} onClick={()=>run(async()=>{selectFinding(await api(`/api/findings/${r.id}`));})}>{r.id.slice(0,8)} <span>{r.state}</span></button>)}</section></aside>
  <article>{!selected?<section className="empty"><div className="symbol">◎</div><h2>A conclusion needs a trail.</h2><p>Start an investigation to see the original records,<br/>source clauses and proposed finding together.</p><div className="steps">READ-ONLY EVIDENCE → POLICY → ADJUDICATION</div></section>:<>
  {f.refused&&<section className="card refusal"><div className="eyebrow">REFUSED · {f.refusal_reason}</div><h2>Refusal reason: {f.refusal_reason}</h2><p>{REFUSAL_EXPLANATIONS[f.refusal_reason]||'The finding was refused before a mark could be proposed.'}</p><p className="hint">Cause: {f.cause}</p></section>}
