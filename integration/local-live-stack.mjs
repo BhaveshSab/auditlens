@@ -1,4 +1,4 @@
-/** Local synthetic AssetFlow stack for a live Copilot demo.
+/** Local synthetic AssetFlow stack for a live AuditLens demo.
  * In-memory PGlite + AssetFlow Nest API; no real company records are used.
  */
 import {PGlite} from '@electric-sql/pglite';

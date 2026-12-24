@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from audit_copilot.assetflow import project
-from audit_copilot.retrieval import DemoRetrieval
+from auditlens.assetflow import project
+from auditlens.retrieval import DemoRetrieval
 
 
 def _cases():

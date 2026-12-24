@@ -1,6 +1,6 @@
 import pytest
 
-from audit_copilot.evaluate import classification, evaluate, percentile, select_cases
+from auditlens.evaluate import classification, evaluate, percentile, select_cases
 
 
 def test_stratified_small_batch_covers_each_category_once():

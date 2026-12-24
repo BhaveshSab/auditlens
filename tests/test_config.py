@@ -1,6 +1,6 @@
 import pytest
 
-from audit_copilot.config import Settings
+from auditlens.config import Settings
 
 
 def test_relevance_threshold_and_agent_mode_are_configurable(monkeypatch):

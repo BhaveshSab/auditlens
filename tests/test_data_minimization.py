@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from audit_copilot.agents import FixtureLLM, investigate
-from audit_copilot.demo import DemoAssetFlow
-from audit_copilot.models import Investigate
-from audit_copilot.retrieval import DemoRetrieval
+from auditlens.agents import FixtureLLM, investigate
+from auditlens.demo import DemoAssetFlow
+from auditlens.models import Investigate
+from auditlens.retrieval import DemoRetrieval
 
 
 class SecretRecordGateway(DemoAssetFlow):

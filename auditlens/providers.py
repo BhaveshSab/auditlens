@@ -488,7 +488,7 @@ class LLM:
                         "response_format": {
                             "type": "json_schema",
                             "json_schema": {
-                                "name": "audit_copilot_response",
+                                "name": "auditlens_response",
                                 "strict": True,
                                 "schema": schema_json,
                             },

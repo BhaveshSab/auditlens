@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm ci --prefix ui && npm run build --prefix ui",
+  "functions": {
+    "main.py": {
+      "includeFiles": "{ui/dist/**,corpus/**,evals/**}",
+      "maxDuration": 60
+    }
+  }
+}

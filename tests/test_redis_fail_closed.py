@@ -1,10 +1,10 @@
 import httpx
 from redis.asyncio import Redis
 
-from audit_copilot.agents import FixtureLLM
-from audit_copilot.app import create_app
-from audit_copilot.config import Settings
-from audit_copilot.limits import RedisLimits
+from auditlens.agents import FixtureLLM
+from auditlens.app import create_app
+from auditlens.config import Settings
+from auditlens.limits import RedisLimits
 
 
 async def test_live_redis_unavailable_fails_closed_before_model_call(tmp_path):

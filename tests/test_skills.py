@@ -2,7 +2,7 @@ import pytest
 
 from pydantic import ValidationError
 
-from audit_copilot.agents import (
+from auditlens.agents import (
     Adjudicator,
     ClaimVerifier,
     DiscrepancyAnalyst,
@@ -15,8 +15,8 @@ from audit_copilot.agents import (
     investigate_single,
     policy_context_from_evidence,
 )
-from audit_copilot.demo import DemoAssetFlow
-from audit_copilot.models import (
+from auditlens.demo import DemoAssetFlow
+from auditlens.models import (
     Citation,
     Claim,
     ClaimVerification,
@@ -25,7 +25,7 @@ from audit_copilot.models import (
     ReviewPacket,
     VerificationReport,
 )
-from audit_copilot.retrieval import DemoRetrieval
+from auditlens.retrieval import DemoRetrieval
 
 ARGS = Investigate(cycle_id="demo-cycle", item_id="demo-item", question="custody transfer review")
 

@@ -53,7 +53,7 @@ def create_app(
     s = settings or Settings.env()
     store = Store(s.state_path)
     demo = DemoAssetFlow()
-    app = FastAPI(title="AssetFlow Audit Copilot", version="0.1.0", docs_url="/docs")
+    app = FastAPI(title="AssetFlow AuditLens", version="0.1.0", docs_url="/docs")
     app.state.store = store
     app.state.demo = demo
     if limits is not None:

@@ -2,8 +2,8 @@ import logging
 
 import pytest
 
-from audit_copilot.models import Clause
-from audit_copilot.retrieval import DemoRetrieval, filter_applicable_clauses
+from auditlens.models import Clause
+from auditlens.retrieval import DemoRetrieval, filter_applicable_clauses
 
 
 CONTEXT = {
@@ -59,7 +59,7 @@ async def test_missing_clause_metadata_is_excluded_and_logged(caplog):
         source="synthetic-test-policy",
     )
     retriever = DemoRetrieval([clause("eligible"), missing])
-    with caplog.at_level(logging.WARNING, logger="audit_copilot.retrieval"):
+    with caplog.at_level(logging.WARNING, logger="auditlens.retrieval"):
         hits, diagnostics = await retriever.search_with_diagnostics(
             "custody records", policy_context=CONTEXT
         )
@@ -77,7 +77,7 @@ async def test_missing_audit_context_fails_closed_and_logs_reason(missing, caplo
     context = {**CONTEXT}
     context.pop(missing)
     retriever = DemoRetrieval([clause("eligible")])
-    with caplog.at_level(logging.WARNING, logger="audit_copilot.retrieval"):
+    with caplog.at_level(logging.WARNING, logger="auditlens.retrieval"):
         hits, diagnostics = await retriever.search_with_diagnostics(
             "custody records", policy_context=context
         )

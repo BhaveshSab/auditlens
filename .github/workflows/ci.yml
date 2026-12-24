@@ -1,5 +1,5 @@
-# Standalone audit-copilot repository workflow after transfer.
-name: Copilot offline safety
+# Standalone auditlens repository workflow after transfer.
+name: AuditLens offline safety
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
       - run: python -m pip install -r requirements.lock && python -m pip install --no-deps -e .
       - run: python -m pytest -q
       - run: npm ci --prefix ui && npm run build --prefix ui
-      - run: python -m audit_copilot.evaluate
+      - run: python -m auditlens.evaluate
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-fixture-evaluation-not-model-quality
@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      ASSETFLOW_ROOT: /tmp/audit-copilot-assetflow
+      ASSETFLOW_ROOT: /tmp/auditlens-assetflow
       COPILOT_PYTHON: python
     steps:
       - uses: actions/checkout@v4

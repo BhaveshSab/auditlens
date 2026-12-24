@@ -1,10 +1,10 @@
-# CopilotDecision receipt operations
+# AuditLens receipt operations
 
 This note covers safe backup, restore and read-only queries for AssetFlow `CopilotDecision` receipts. It is an operator note only. It does not authorize a production migration, restore or data change.
 
 ## What a receipt is
 
-Each applied copilot review writes one row in the AssetFlow operational database table `"CopilotDecision"`:
+Each applied AuditLens review writes one row in the AssetFlow operational database table `"CopilotDecision"`:
 
 - `id`: receipt ID.
 - `actorId`: reviewer user ID.

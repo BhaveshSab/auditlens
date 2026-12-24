@@ -1,7 +1,7 @@
 import httpx
 
-from audit_copilot.assetflow import AssetFlow
-from audit_copilot.models import ToolArgs
+from auditlens.assetflow import AssetFlow
+from auditlens.models import ToolArgs
 
 
 async def test_audit_cycle_scope_and_date_are_projected_as_policy_context():

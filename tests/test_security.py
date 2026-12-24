@@ -2,16 +2,16 @@ import json
 
 import httpx
 import pytest
-from audit_copilot.agents import (
+from auditlens.agents import (
     Adjudicator,
     EvidenceAgent,
     FixtureLLM,
     PolicyAgent,
     investigate,
 )
-from audit_copilot.assetflow import AssetFlow, ScopeError, project
-from audit_copilot.demo import DemoAssetFlow
-from audit_copilot.models import (
+from auditlens.assetflow import AssetFlow, ScopeError, project
+from auditlens.demo import DemoAssetFlow
+from auditlens.models import (
     Citation,
     Claim,
     Clause,
@@ -24,7 +24,7 @@ from audit_copilot.models import (
     PolicyReport,
     ToolArgs,
 )
-from audit_copilot.retrieval import DemoRetrieval
+from auditlens.retrieval import DemoRetrieval
 
 ARGS = ToolArgs(cycle_id="cycle", item_id="item")
 

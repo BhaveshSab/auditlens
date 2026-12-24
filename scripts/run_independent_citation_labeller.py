@@ -27,10 +27,10 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 import check_live_readiness as readiness  # noqa: E402
-from audit_copilot.config import Settings  # noqa: E402
-from audit_copilot.limits import RedisLimits  # noqa: E402
-from audit_copilot.models import Strict  # noqa: E402
-from audit_copilot.providers import LLM  # noqa: E402
+from auditlens.config import Settings  # noqa: E402
+from auditlens.limits import RedisLimits  # noqa: E402
+from auditlens.models import Strict  # noqa: E402
+from auditlens.providers import LLM  # noqa: E402
 
 
 class CitationLabel(Strict):
@@ -84,7 +84,7 @@ async def run(args):
     from redis.asyncio import Redis
 
     client = Redis.from_url(s.redis_url, decode_responses=True, socket_timeout=15)
-    prefix = "audit-copilot"
+    prefix = "auditlens"
     day = datetime.now(timezone.utc).strftime("%Y%m%d")
     try:
         if not await client.ping():

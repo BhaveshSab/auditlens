@@ -10,13 +10,13 @@ import httpx
 import pytest
 from redis.asyncio import Redis
 
-from audit_copilot.agents import FixtureLLM
-from audit_copilot.app import create_app
-from audit_copilot.config import Settings
-from audit_copilot.limits import DailySpendExceeded, RedisLimits, SpendPricingRequired
-from audit_copilot.models import EvidenceReport
-from audit_copilot.providers import LLM
-from audit_copilot.retrieval import GeminiEmbedder
+from auditlens.agents import FixtureLLM
+from auditlens.app import create_app
+from auditlens.config import Settings
+from auditlens.limits import DailySpendExceeded, RedisLimits, SpendPricingRequired
+from auditlens.models import EvidenceReport
+from auditlens.providers import LLM
+from auditlens.retrieval import GeminiEmbedder
 
 REDIS_URL = os.environ.get("COPILOT_TEST_REDIS_URL", "")
 pytestmark = pytest.mark.skipif(not REDIS_URL, reason="run via scripts/run_redis_integration.sh")

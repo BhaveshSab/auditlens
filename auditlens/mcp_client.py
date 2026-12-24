@@ -46,7 +46,7 @@ async def gateway(token, settings):
         }
     )
     params = StdioServerParameters(
-        command=sys.executable, args=["-m", "audit_copilot.mcp_server"], env=env
+        command=sys.executable, args=["-m", "auditlens.mcp_server"], env=env
     )
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:

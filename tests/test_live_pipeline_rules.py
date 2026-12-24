@@ -2,13 +2,13 @@ import json
 
 import httpx
 
-from audit_copilot.agents import (
+from auditlens.agents import (
     DISCREPANCY_ANALYST_RULES,
     GROUNDED_FINDING_RULES,
 )
-from audit_copilot.config import Settings
-from audit_copilot.models import EvidenceReport
-from audit_copilot.providers import Budget, LLM
+from auditlens.config import Settings
+from auditlens.models import EvidenceReport
+from auditlens.providers import Budget, LLM
 
 
 def test_five_role_pipeline_has_retry_headroom():

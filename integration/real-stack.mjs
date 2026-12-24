@@ -57,7 +57,7 @@ try{
  if(!cycle.id||!items.items[0].id)throw Error('Fixture audit or item ID missing');
  const env={...process.env,ASSETFLOW_URL:base,ASSETFLOW_TOKEN:token,COPILOT_MODE:'live',COPILOT_DATABASE_URL:dsn,TEST_CYCLE:cycle.id,TEST_ITEM:items.items[0].id};
  const exit=await new Promise((done,reject)=>{
-  const p=spawn(process.env.COPILOT_PYTHON||resolve(root,'.venv/bin/python'),['-m','audit_copilot.integration_probe'],{cwd:serviceRoot,env,stdio:['ignore','inherit','inherit']});
+  const p=spawn(process.env.COPILOT_PYTHON||resolve(root,'.venv/bin/python'),['-m','auditlens.integration_probe'],{cwd:serviceRoot,env,stdio:['ignore','inherit','inherit']});
   const timer=setTimeout(()=>p.kill('SIGTERM'),90000);
   p.once('error',reject);p.once('exit',c=>{clearTimeout(timer);done(c);});
  });

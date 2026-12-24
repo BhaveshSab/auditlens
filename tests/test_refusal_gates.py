@@ -1,9 +1,9 @@
 import pytest
 
-from audit_copilot.agents import investigate
-from audit_copilot.demo import DemoAssetFlow
-from audit_copilot.models import Clause, Investigate
-from audit_copilot.retrieval import DemoRetrieval
+from auditlens.agents import investigate
+from auditlens.demo import DemoAssetFlow
+from auditlens.models import Clause, Investigate
+from auditlens.retrieval import DemoRetrieval
 
 
 ARGS = Investigate(cycle_id="demo-cycle", item_id="demo-item", question="missing asset custody")
@@ -69,7 +69,7 @@ async def test_refusal_gate_runs_before_any_model(gateway, retrieval, reason):
 
 
 async def test_configured_threshold_controls_pre_model_gate():
-    from audit_copilot.agents import FixtureLLM
+    from auditlens.agents import FixtureLLM
 
     class BorderlineRetrieval:
         async def search(self, query, limit=5):
@@ -91,7 +91,7 @@ async def test_configured_threshold_controls_pre_model_gate():
 
 async def test_ten_unknown_fixture_questions_refuse_before_model():
     import json
-    from audit_copilot.evaluate import CaseGateway, ROOT
+    from auditlens.evaluate import CaseGateway, ROOT
 
     cases = json.loads((ROOT / "evals/cases.json").read_text())
     base = cases[0]

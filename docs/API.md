@@ -1,8 +1,8 @@
 # API and AssetFlow integration contract
 
-All copilot `/api/*` routes require `Authorization: Bearer <existing AssetFlow JWT>` (or literal `demo` only in demo mode). In live mode `/auth/me` determines identity and role. No role is trusted from request JSON or JWT decoding in the copilot.
+All AuditLens `/api/*` routes require `Authorization: Bearer <existing AssetFlow JWT>` (or literal `demo` only in demo mode). In live mode `/auth/me` determines identity and role. No role is trusted from request JSON or JWT decoding in the copilot.
 
-| Copilot route | Behavior |
+| AuditLens route | Behavior |
 |---|---|
 | GET `/health` | Public liveness/mode; not an assertion of live LLM acceptance |
 | POST `/api/investigations` | `{cycle_id,item_id,question?}` → stored grounded proposal; 201 |
@@ -54,4 +54,4 @@ Two authored corpora are bundled. `corpus/company_policies.json` is the standalo
 
 Transaction: cycle row lock → per-actor/key advisory lock → receipt check → open cycle/item binding/freshness check → mark + receipt + activity + discrepancy in-app notifications. Reject stale item (409), changed key body (409), closed cycle (409), invalid result (400), unauthorized caller (401/403), wrong cycle/item (404).
 
-AssetFlow stores provenance references but does not independently query the copilot corpus or prove model authorship; the authenticated manager is responsible for the explicit reviewed decision. The public ordinary marking API remains available with its existing semantics.
+AssetFlow stores provenance references but does not independently query the AuditLens corpus or prove model authorship; the authenticated manager is responsible for the explicit reviewed decision. The public ordinary marking API remains available with its existing semantics.

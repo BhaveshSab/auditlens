@@ -1,5 +1,5 @@
-from audit_copilot.agents import Adjudicator
-from audit_copilot.models import (
+from auditlens.agents import Adjudicator
+from auditlens.models import (
     Citation,
     Claim,
     Clause,
@@ -80,7 +80,7 @@ async def test_claim_without_any_citation_is_unsupported():
         confidence=0.5,
         recommended_action="Review manually",
     )
-    from audit_copilot.agents import verify_claims
+    from auditlens.agents import verify_claims
 
     checked = verify_claims(finding, evidence_sources, clauses)
     assert checked.claims[0].support_status == "unsupported"

@@ -3,11 +3,11 @@ import json
 import httpx
 import pytest
 
-from audit_copilot.config import Settings
-from audit_copilot.limits import DailySpendExceeded, SpendPricingRequired
-from audit_copilot.models import EvidenceReport
-from audit_copilot.providers import LLM
-from audit_copilot.retrieval import EmbeddingProviderError, GeminiEmbedder
+from auditlens.config import Settings
+from auditlens.limits import DailySpendExceeded, SpendPricingRequired
+from auditlens.models import EvidenceReport
+from auditlens.providers import LLM
+from auditlens.retrieval import EmbeddingProviderError, GeminiEmbedder
 
 
 class RecordingSpendLimiter:
@@ -16,7 +16,7 @@ class RecordingSpendLimiter:
         self.settlements = []
 
     async def reserve_daily_spend(self, estimate):
-        from audit_copilot.limits import SpendReservation
+        from auditlens.limits import SpendReservation
 
         reservation = SpendReservation("test-day", max(1, round(estimate * 1_000_000)))
         self.reservations.append(reservation)

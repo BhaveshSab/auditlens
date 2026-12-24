@@ -24,13 +24,13 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 import check_live_readiness as readiness  # noqa: E402
-from audit_copilot.agents import investigate_single  # noqa: E402
-from audit_copilot.config import Settings  # noqa: E402
-from audit_copilot.demo import DemoAssetFlow  # noqa: E402
-from audit_copilot.limits import RedisLimits  # noqa: E402
-from audit_copilot.models import Investigate  # noqa: E402
-from audit_copilot.providers import LLM  # noqa: E402
-from audit_copilot.retrieval import PgRetrieval, make_embedder  # noqa: E402
+from auditlens.agents import investigate_single  # noqa: E402
+from auditlens.config import Settings  # noqa: E402
+from auditlens.demo import DemoAssetFlow  # noqa: E402
+from auditlens.limits import RedisLimits  # noqa: E402
+from auditlens.models import Investigate  # noqa: E402
+from auditlens.providers import LLM  # noqa: E402
+from auditlens.retrieval import PgRetrieval, make_embedder  # noqa: E402
 
 
 POLICY_CONTEXT = {
@@ -184,7 +184,7 @@ async def run(args):
     from redis.asyncio import Redis
 
     client = Redis.from_url(s.redis_url, decode_responses=True, socket_timeout=15)
-    prefix = "audit-copilot"
+    prefix = "auditlens"
     started_at = datetime.now(timezone.utc).isoformat()
     result = {
         "status": "running",

@@ -2,15 +2,15 @@ import json
 
 import pytest
 
-from audit_copilot.agents import (
+from auditlens.agents import (
     EvidenceAgent,
     FixtureLLM,
     PolicyAgent,
     quote_matches_evidence,
     quote_matches_policy,
 )
-from audit_copilot.demo import DemoAssetFlow
-from audit_copilot.models import (
+from auditlens.demo import DemoAssetFlow
+from auditlens.models import (
     Citation,
     Claim,
     Clause,
@@ -22,7 +22,7 @@ from audit_copilot.models import (
     PolicyRef,
     PolicyReport,
 )
-from audit_copilot.agents import ClaimVerifier
+from auditlens.agents import ClaimVerifier
 
 ARGS = Investigate(cycle_id="demo-cycle", item_id="demo-item", question="custody transfer review")
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compose=(docker compose -f compose.redis-test.yml -p audit-copilot-redis-test)
+compose=(docker compose -f compose.redis-test.yml -p auditlens-redis-test)
 cleanup() { "${compose[@]}" down --remove-orphans >/dev/null; }
 trap cleanup EXIT
 "${compose[@]}" up -d --wait redis-test

@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from audit_copilot.limits import (
+from auditlens.limits import (
     ACQUIRE_SCRIPT,
     RELEASE_SCRIPT,
     RESERVE_SPEND_SCRIPT,

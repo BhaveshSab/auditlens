@@ -1,4 +1,4 @@
-# Audit Copilot local demo guide (5–7 minutes)
+# AuditLens local demo guide (5–7 minutes)
 
 **Important scope note:** This walkthrough uses deterministic fixture components and authored synthetic data. Fixture tests and fixture evaluation numbers are engineering verification only. They are **not** live-model-quality evidence and must not be presented as model accuracy, real auditor validation, or production readiness.
 
@@ -6,7 +6,7 @@
 
 - Python 3.11+ and Node 22.
 - No API key, Redis, Docker, or vector database is needed for the zero-cost demo.
-- Run commands from the `audit-copilot` repository root.
+- Run commands from the `auditlens` repository root.
 - Windows note: use `.venv\Scripts\python.exe` instead of `.venv/bin/python`, and use PowerShell/WSL syntax for activation. `scripts/serve_live.py` sets a psycopg-compatible event loop on Windows and loads `.env` when present.
 
 ## Exact setup and startup commands
@@ -32,8 +32,8 @@ Demo login values:
 
 ```bash
 .venv/bin/python -m pytest tests -q -rs
-.venv/bin/python -m ruff check audit_copilot tests tools scripts
-.venv/bin/python -m audit_copilot.evaluate
+.venv/bin/python -m ruff check auditlens tests tools scripts
+.venv/bin/python -m auditlens.evaluate
 npm ci --prefix ui && npm run build --prefix ui
 ```
 
@@ -42,7 +42,7 @@ Optional disposable integration check with the companion AssetFlow changes prese
 ```bash
 npm ci --prefix integration
 ASSETFLOW_ROOT=/absolute/path/to/assetflow \
-COPILOT_PYTHON=/absolute/path/to/audit-copilot/.venv/bin/python \
+COPILOT_PYTHON=/absolute/path/to/auditlens/.venv/bin/python \
 npm test --prefix integration
 ```
 
@@ -87,7 +87,7 @@ It writes `artifacts/live-evaluation.json` (ignored) and `docs/results/live-eval
 
 ## Synthetic demo data and expected outputs
 
-- `audit_copilot/demo.py` supplies fixed synthetic records: cycle `demo-cycle`, item `demo-item`, asset `DEMO-001`, department `finance`, jurisdiction `IN-RJ`, audit date `2026-01-01`, and an approved transfer record.
+- `auditlens/demo.py` supplies fixed synthetic records: cycle `demo-cycle`, item `demo-item`, asset `DEMO-001`, department `finance`, jurisdiction `IN-RJ`, audit date `2026-01-01`, and an approved transfer record.
 - `corpus/company_policies.json` is the standalone demo corpus: 27 authored realistic company-style clauses (25 active, 2 inactive) with explicit department, jurisdiction, and effective-date metadata. The review UI labels it as an authored demo corpus, not an organization's policy.
 - `corpus/policies.json` contains 65 authored synthetic clauses, including 5 inactive clauses. It remains the synthetic fixture corpus used by the evaluation runner and the live policy database.
 - `FixtureLLM` returns a fixed reviewable proposal and refuses when grounded context is absent. It is a plumbing fixture, not a trained classifier.
@@ -129,7 +129,7 @@ The demo GIF has four frames (2 seconds each, looping) made from those captures.
 
 ## 5–7 minute narration outline
 
-**0:00–0:45 — Problem and architecture.** “Audit Copilot helps a reviewer investigate an audit item using grounded evidence and policy, while keeping every write behind explicit human approval. It is a separate read-only service with an MCP boundary into AssetFlow.”
+**0:00–0:45 — Problem and architecture.** “AuditLens helps a reviewer investigate an audit item using grounded evidence and policy, while keeping every write behind explicit human approval. It is a separate read-only service with an MCP boundary into AssetFlow.”
 
 **0:45–1:45 — Run one investigation.** “I enter the existing manager token, then run an investigation for one audit cycle item. The server derives the asset from the authorized item; the model never chooses URLs, SQL, or write endpoints.”
 
@@ -165,7 +165,7 @@ The demo GIF has four frames (2 seconds each, looping) made from those captures.
 
 **What are the main limitations?** No real-auditor evaluation has run. Fixture results are engineering checks only. A bounded live batch ran on five synthetic cases; it is not a full evaluation or a broad model-quality claim. Evidence and policy citations prove provenance, not entailment. The SQLite journal is local and not encrypted. The service is not production-hardened or multi-tenant.
 
-**What is not done?** No production deployment, no staging/production migration, no full live evaluation, and no independent second-human-labeller review. Real Redis integration tests passed against a remote TLS service. A bounded synthetic live smoke passed on 2026-12-18, and a bounded synthetic live evaluation batch ran on 2026-12-22; see `docs/VERIFICATION.md` and `docs/results/live-evaluation-summary.json`. The citation-support agreement file is an **AI second pass**, not a human reviewer; labels stay `synthetic, single labeller` until a second person labels the blinded CSV. The pgvector iterative-scan benchmark remains held. The AssetFlow branch `feature/audit-copilot-integration` remains local-only at `e852a1f`, and the exposed OpenAI key was revoked by the operator and never used.
+**What is not done?** No production deployment, no staging/production migration, no full live evaluation, and no independent second-human-labeller review. Real Redis integration tests passed against a remote TLS service. A bounded synthetic live smoke passed on 2026-12-18, and a bounded synthetic live evaluation batch ran on 2026-12-22; see `docs/VERIFICATION.md` and `docs/results/live-evaluation-summary.json`. The citation-support agreement file is an **AI second pass**, not a human reviewer; labels stay `synthetic, single labeller` until a second person labels the blinded CSV. The pgvector iterative-scan benchmark remains held. The AssetFlow branch `feature/auditlens-integration` remains local-only at `e852a1f`, and the exposed OpenAI key was revoked by the operator and never used.
 
 ## Cleanup
 

@@ -2,8 +2,8 @@ import json
 
 import httpx
 import pytest
-from audit_copilot.app import create_app
-from audit_copilot.config import Settings
+from auditlens.app import create_app
+from auditlens.config import Settings
 
 
 @pytest.fixture
@@ -304,14 +304,14 @@ async def test_telemetry_company_corpus_and_refusal_reason_in_payload(client):
 
 
 async def test_health_checks_live_provider_and_caches(tmp_path, monkeypatch):
-    from audit_copilot.limits import LocalDemoLimits
-    from audit_copilot.providers import LLM
-    from audit_copilot.retrieval import DemoRetrieval
+    from auditlens.limits import LocalDemoLimits
+    from auditlens.providers import LLM
+    from auditlens.retrieval import DemoRetrieval
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-not-real")
     # Fresh Linux CI runners can have uptime below 60 seconds; the cold-cache
     # sentinel must not depend on a large monotonic clock value.
-    monkeypatch.setattr("audit_copilot.app.time.monotonic", lambda: 5.0)
+    monkeypatch.setattr("auditlens.app.time.monotonic", lambda: 5.0)
     calls = []
 
     def handle(req):

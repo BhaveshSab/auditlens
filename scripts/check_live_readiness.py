@@ -23,8 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from audit_copilot.config import Settings  # noqa: E402
-from audit_copilot.retrieval import make_embedder  # noqa: E402
+from auditlens.config import Settings  # noqa: E402
+from auditlens.retrieval import make_embedder  # noqa: E402
 
 
 def load_env_file(path: Path):
@@ -104,7 +104,7 @@ def check_database(dsn, expected_dim=1536):
     if rows == 0:
         return False, (
             f"pgvector {vector[0]} ok, embedding {embedding_type}; copilot_clause is empty; "
-            "run python -m audit_copilot.ingest --allow-paid-embeddings"
+            "run python -m auditlens.ingest --allow-paid-embeddings"
         )
     return True, (
         f"pgvector {vector[0]} ok, embedding {embedding_type}, "

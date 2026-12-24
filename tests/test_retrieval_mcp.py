@@ -1,10 +1,10 @@
 import pytest
-from audit_copilot import mcp_server
-from audit_copilot.assetflow import TOOLS, ScopeError
-from audit_copilot.config import Settings
-from audit_copilot.mcp_client import gateway
-from audit_copilot.models import ToolArgs
-from audit_copilot.retrieval import DemoRetrieval, local_vector, rrf
+from auditlens import mcp_server
+from auditlens.assetflow import TOOLS, ScopeError
+from auditlens.config import Settings
+from auditlens.mcp_client import gateway
+from auditlens.models import ToolArgs
+from auditlens.retrieval import DemoRetrieval, local_vector, rrf
 
 
 async def test_retrieval_and_exact_ids():

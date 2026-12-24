@@ -23,9 +23,9 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 import check_live_readiness as readiness  # noqa: E402
-from audit_copilot.config import Settings  # noqa: E402
-from audit_copilot.evaluate import evaluate  # noqa: E402
-from audit_copilot.limits import RedisLimits  # noqa: E402
+from auditlens.config import Settings  # noqa: E402
+from auditlens.evaluate import evaluate  # noqa: E402
+from auditlens.limits import RedisLimits  # noqa: E402
 
 
 def spend_key(prefix, day):
@@ -83,7 +83,7 @@ async def run(args):
     from redis.asyncio import Redis
 
     client = Redis.from_url(s.redis_url, decode_responses=True, socket_timeout=15)
-    prefix = "audit-copilot"
+    prefix = "auditlens"
     day = datetime.now(timezone.utc).strftime("%Y%m%d")
     started_at = datetime.now(timezone.utc).isoformat()
     overall_started = time.monotonic()

@@ -1,4 +1,4 @@
-from audit_copilot.evaluate import citation_support_evaluation
+from auditlens.evaluate import citation_support_evaluation
 
 
 def test_single_labeller_claim_support_is_separate_from_verbatim_citation_existence():

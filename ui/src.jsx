@@ -24,13 +24,15 @@ function cost(value, complete){
   return `$${value.toFixed(6)}`;
 }
 
+const BASE = typeof window !== 'undefined' && window.location.pathname.startsWith('/auditlens') ? '/auditlens' : '';
+
 function App(){
  const [token,setToken]=useState(''),[mode,setMode]=useState('loading'),[cycle,setCycle]=useState('demo-cycle'),[item,setItem]=useState('demo-item');
  const [question,setQuestion]=useState('Investigate missing asset transfer custody evidence and human approval policy.'),[rows,setRows]=useState([]),[selected,setSelected]=useState(null),[note,setNote]=useState(''),[error,setError]=useState(''),[stale,setStale]=useState(false),[busy,setBusy]=useState(false);
  const [editCause,setEditCause]=useState(''),[editAction,setEditAction]=useState(''),[demoChanged,setDemoChanged]=useState(false);
- useEffect(()=>{fetch('/health').then(r=>r.json()).then(x=>setMode(x.mode)).catch(()=>setError('Service unavailable'));},[]);
- async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'Authorization':`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});const x=await r.json();if(!r.ok)throw Error(typeof x.detail==='string'?x.detail:JSON.stringify(x.detail));return x;}
- async function run(fn){setBusy(true);setError('');try{await fn();}catch(e){const message=e.message||'Copilot failed';setError(message);if(/changed since investigation|evidence changed|reinvestigate/i.test(message))setStale(true);}finally{setBusy(false);}}
+ useEffect(()=>{fetch(`${BASE}/health`).then(r=>r.json()).then(x=>setMode(x.mode)).catch(()=>setError('Service unavailable'));},[]);
+ async function api(path,body){const r=await fetch(`${BASE}${path}`,{method:body?'POST':'GET',headers:{'Authorization':`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});const x=await r.json();if(!r.ok)throw Error(typeof x.detail==='string'?x.detail:JSON.stringify(x.detail));return x;}
+ async function run(fn){setBusy(true);setError('');try{await fn();}catch(e){const message=e.message||'AuditLens failed';setError(message);if(/changed since investigation|evidence changed|reinvestigate/i.test(message))setStale(true);}finally{setBusy(false);}}
  async function list(){setRows(await api('/api/findings'));}
  function selectFinding(x){
    setSelected(x);
@@ -56,7 +58,7 @@ function App(){
  const p=selected?.payload,f=p?.finding,t=p?.telemetry;
  const savedEdit=selected?.review?.finding_edit;
  const appliedEdit=selected?.state==='APPLIED'?savedEdit:null;
- return <main><header><div className="brand">AF<span>/</span> AUDIT COPILOT</div><span className="badge">{mode==='demo'?'SYNTHETIC DEMO · NO LIVE LLM':mode.toUpperCase()}</span></header>
+ return <main><header><div className="brand">AF<span>/</span> AUDITLENS</div><span className="badge">{mode==='demo'?'SYNTHETIC DEMO · NO LIVE LLM':mode.toUpperCase()}</span></header>
  <section className="intro"><div className="eyebrow">EVIDENCE BEFORE INFERENCE</div><h1>Investigate the variance.<br/><em>Keep the human in control.</em></h1><p>Scoped asset history, cited policy clauses, and a reviewable finding. Agents propose. You decide.</p></section>
  {error&&<div role="alert" className="error">{error}</div>}{stale&&<div role="status" className="error">Evidence changed since investigation. Approval was blocked. <button disabled={busy} onClick={()=>run(investigate)}>Investigate again</button></div>}
  <div className="grid"><aside><section className="card"><h2>01 / Connect</h2><label>AssetFlow bearer token<input type="password" autoComplete="off" value={token} onChange={e=>{setToken(e.target.value);setRows([]);setSelected(null);}} placeholder={mode==='demo'?'Enter demo':'Existing manager JWT'}/></label><p className="hint">Kept in memory only. {mode==='demo'?'Use “demo”. All records and decisions are synthetic.':'Current ADMIN or ASSET_MANAGER permissions required.'}</p><button disabled={busy||!token} onClick={()=>run(list)}>Load my investigations</button></section>
@@ -71,6 +73,6 @@ function App(){
  <section className="card"><h2>03 / Human decision</h2><p>Review original records and confirm physical observations before applying. A transfer does not establish presence.</p>
  {['AWAITING_REVIEW','APPLYING'].includes(selected.state)&&!f.refused&&<><label>Edit finding cause (optional)<textarea value={editCause} maxLength={3000} onChange={e=>setEditCause(e.target.value)} placeholder="Rewrite the model draft cause before approval."/></label><label>Edit recommended action (optional)<textarea value={editAction} maxLength={2000} onChange={e=>setEditAction(e.target.value)} placeholder="Rewrite the next action before approval."/></label><p className="hint">Leave both unchanged to apply the model draft. If you edit, the record keeps the model draft and stores your edit with the review.</p></>}
  {mode==='demo'&&<div className="demo-row"><button disabled={busy||selected.state!=='AWAITING_REVIEW'} onClick={()=>run(simulateChange)}>Demo: change asset record</button><span className="hint">Then approve to see the stale check fail. Use “Investigate again” to recover.</span></div>}{demoChanged&&selected.state==='AWAITING_REVIEW'&&<p className="hint">Synthetic asset timestamp changed. The next approval should be blocked as stale.</p>}
- <label>Review note<textarea value={note} maxLength={2000} onChange={e=>setNote(e.target.value)} placeholder="Explain why you approve or reject this proposal."/></label><div className="actions"><button disabled={busy||stale||!note.trim()||!['AWAITING_REVIEW','APPLYING'].includes(selected.state)||f.refused} className="primary" onClick={()=>run(()=>review('approve'))}>{selected.state==='APPLYING'?'Retry same approval':'Approve & apply mark'}</button><button disabled={busy||!note.trim()||selected.state!=='AWAITING_REVIEW'} onClick={()=>run(()=>review('reject'))}>Reject proposal</button></div>{selected.receipt&&<pre>{JSON.stringify(selected.receipt,null,2)}</pre>}</section></>}</article></div><footer>AssetFlow Audit Copilot · Evidence-grounded proposals, never autonomous audit writes.</footer></main>;
+ <label>Review note<textarea value={note} maxLength={2000} onChange={e=>setNote(e.target.value)} placeholder="Explain why you approve or reject this proposal."/></label><div className="actions"><button disabled={busy||stale||!note.trim()||!['AWAITING_REVIEW','APPLYING'].includes(selected.state)||f.refused} className="primary" onClick={()=>run(()=>review('approve'))}>{selected.state==='APPLYING'?'Retry same approval':'Approve & apply mark'}</button><button disabled={busy||!note.trim()||selected.state!=='AWAITING_REVIEW'} onClick={()=>run(()=>review('reject'))}>Reject proposal</button></div>{selected.receipt&&<pre>{JSON.stringify(selected.receipt,null,2)}</pre>}</section></>}</article></div><footer>AssetFlow AuditLens · Evidence-grounded proposals, never autonomous audit writes.</footer></main>;
 }
 createRoot(document.getElementById('root')).render(<App/>);

@@ -74,7 +74,7 @@ class RedisLimits:
         rate_window_seconds=60,
         lease_seconds=120,
         daily_spend_cap_usd=0.0,
-        prefix="audit-copilot",
+        prefix="auditlens",
     ):
         self.client = client
         self.max_concurrent = max_concurrent

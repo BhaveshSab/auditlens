@@ -41,7 +41,7 @@ def main():
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     uvicorn.run(
-        "audit_copilot.app:create_app",
+        "auditlens.app:create_app",
         factory=True,
         host=args.host,
         port=args.port,

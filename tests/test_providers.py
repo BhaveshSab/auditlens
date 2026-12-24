@@ -2,10 +2,10 @@ import json
 
 import httpx
 import pytest
-from audit_copilot.config import Settings
-from audit_copilot.models import EvidenceReport, Finding
-from audit_copilot.providers import LLM, Budget, strict_json_schema
-from audit_copilot.retrieval import (
+from auditlens.config import Settings
+from auditlens.models import EvidenceReport, Finding
+from auditlens.providers import LLM, Budget, strict_json_schema
+from auditlens.retrieval import (
     EmbeddingProviderError,
     GeminiEmbedder,
     make_embedder,
@@ -224,7 +224,7 @@ async def test_rate_limit_retries_bounded_without_using_role_budget_or_failover(
 
 
 def test_retry_after_header_is_parsed_and_bounded():
-    from audit_copilot.providers import _retry_after_seconds
+    from auditlens.providers import _retry_after_seconds
 
     assert _retry_after_seconds(httpx.Response(429, headers={"Retry-After": "2.5"}, json={})) == 2.5
     assert _retry_after_seconds(httpx.Response(429, headers={"Retry-After": "999"}, json={})) == 30.0
@@ -325,7 +325,7 @@ async def test_schema_repair_serializes_model_validator_error_without_crashing()
 
 
 async def test_discrepancy_schema_error_is_repaired_once_without_hiding_failure():
-    from audit_copilot.models import DiscrepancyAnalysis
+    from auditlens.models import DiscrepancyAnalysis
 
     calls = {"count": 0}
 
@@ -575,7 +575,7 @@ def test_make_embedder_follows_configured_provider(monkeypatch):
 
 
 def test_cost_requires_explicit_rates(monkeypatch):
-    from audit_copilot.providers import cost_for
+    from auditlens.providers import cost_for
 
     monkeypatch.delenv("COPILOT_PRICES_JSON", raising=False)
     assert cost_for("openai", {"prompt_tokens": 100, "completion_tokens": 50}) is None

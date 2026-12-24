@@ -1,7 +1,7 @@
 import json
 
-from audit_copilot.retrieval import COMPANY_CORPUS, DemoRetrieval
-from audit_copilot.telemetry import summarize_usage
+from auditlens.retrieval import COMPANY_CORPUS, DemoRetrieval
+from auditlens.telemetry import summarize_usage
 
 
 def gemini_usage(incoming, total, cost=0.01):
