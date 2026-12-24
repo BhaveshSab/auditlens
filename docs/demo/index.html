@@ -60,11 +60,7 @@
        (also at <a href="https://www.bhaveshsabnani.tech/auditlens/" target="_blank" rel="noopener">bhaveshsabnani.tech/auditlens</a>).
        It runs in live mode with real DeepSeek calls on the demo AssetFlow audit data; one run takes about 35–40 s.</p>
     <table>
-      <tr><th>AssetFlow bearer token</th><td>An existing <b>ADMIN</b> or <b>ASSET_MANAGER</b> AssetFlow JWT (the field hint reads <i>Current ADMIN or ASSET_MANAGER permissions required</i>). Get one with the seeded demo manager account:
-<pre>curl -s https://www.bhaveshsabnani.tech/assetflow/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"manager@assetflow.com","password":"password123"}'</pre>
-        Copy the <code>token</code> value from the response and paste it into the token field.</td></tr>
+      <tr><th>Sign in</th><td>In <b>01 / Connect</b> sign in with the seeded demo manager account <code>manager@assetflow.com</code> / <code>password123</code>. The service exchanges it for an AssetFlow token server-side (<code>POST /api/session</code>); only an existing <b>ADMIN</b> or <b>ASSET_MANAGER</b> account is accepted. A pasted bearer token still works under <i>Use an existing bearer token instead</i>.</td></tr>
       <tr><th>Audit cycle ID</th><td><code>cmy1arlbl000508l2dzmdxy67</code> — "Q4 2026 IT Asset Verification" (OPEN, department IT, jurisdiction IN-RJ)</td></tr>
       <tr><th>Audit item ID</th><td><code>cmy1arloe000608l2vs99qm6o</code> — AF-0007 Chair, already marked VERIFIED and ALLOCATED</td></tr>
       <tr><th>Investigation question</th><td><code>Investigate missing asset transfer custody evidence and human approval policy.</code></td></tr>

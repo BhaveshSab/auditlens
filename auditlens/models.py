@@ -55,6 +55,28 @@ class Investigate(Strict):
         return value
 
 
+class Login(BaseModel):
+    """Sign-in body: credentials exchanged server-side for an AssetFlow JWT.
+
+    Deliberately not a Strict subclass: the data-minimisation guard rejects
+    password-like literals, and a password field is the whole point here.
+    The body is never logged or persisted; only the resulting JWT is used.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(
+        min_length=3,
+        max_length=320,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    )
+    password: str = Field(min_length=1, max_length=200)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def strip_email(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
 class Clause(Strict):
     id: str
     title: str

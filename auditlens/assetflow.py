@@ -49,10 +49,13 @@ class ScopeError(Exception):
 
 
 class AssetFlow:
-    def __init__(self, url: str, token: str, transport=None):
+    def __init__(self, url: str, token: str = "", transport=None):
+        # No token means an unauthenticated client: used only to exchange
+        # credentials for a JWT at sign-in, never to read AssetFlow data.
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
         self.http = httpx.AsyncClient(
             base_url=url.rstrip("/") + "/",
-            headers={"Authorization": f"Bearer {token}"},
+            headers=headers,
             timeout=15,
             follow_redirects=False,
             transport=transport,
@@ -60,6 +63,15 @@ class AssetFlow:
 
     async def close(self):
         await self.http.aclose()
+
+    async def login(self, email: str, password: str) -> dict:
+        """Exchange AssetFlow credentials for a JWT (server-side only)."""
+        data = await self.request(
+            "POST", "auth/login", json={"email": email, "password": password}
+        )
+        if not isinstance(data, dict) or not isinstance(data.get("token"), str) or not data["token"]:
+            raise ScopeError("AssetFlow login returned no token")
+        return data
 
     @staticmethod
     def _same_site(origin: httpx.URL, target: httpx.URL) -> bool:

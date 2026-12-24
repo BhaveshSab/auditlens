@@ -2,10 +2,11 @@ import asyncio
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from .agents import FixtureLLM, investigate, investigate_single
@@ -13,7 +14,7 @@ from .assetflow import AssetFlow, ScopeError, digest, project
 from .config import Settings
 from .demo import DemoAssetFlow
 from .mcp_client import gateway
-from .models import Investigate, Review, ToolArgs
+from .models import Investigate, Login, Review, ToolArgs
 from .limits import DailySpendExceeded, LimitExceeded, LocalDemoLimits, RedisLimits, SpendPricingRequired
 from .providers import LLM
 from .retrieval import COMPANY_CORPUS, DemoRetrieval, PgRetrieval, make_embedder
@@ -44,6 +45,7 @@ def create_app(
     settings=None,
     *,
     api_factory=None,
+    login_factory=None,
     llm_factory=None,
     retrieval=None,
     gateway_factory=None,
@@ -144,6 +146,69 @@ def create_app(
             ) from None
         finally:
             await api.close()
+
+    # Sign-in: exchange AssetFlow email/password for a JWT server-side so a
+    # reviewer never has to paste a token. Credentials are forwarded once and
+    # never logged or stored; only the returned JWT goes back to the browser
+    # (kept in page memory, exactly like a pasted token).
+    login_attempts: dict[str, list[float]] = {}
+    LOGIN_WINDOW_SECONDS = 300.0
+    LOGIN_MAX_ATTEMPTS = 8
+
+    def _login_key(request: Request, email: str) -> str:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        ip = forwarded.split(",")[0].strip() if forwarded else ""
+        if not ip and request.client is not None:
+            ip = request.client.host
+        return sha256(f"{ip}|{email.strip().lower()}".encode()).hexdigest()
+
+    @app.post("/api/session")
+    async def create_session(req: Login, request: Request):
+        if s.mode == "demo":
+            raise HTTPException(
+                400, "Sign-in is only available in live mode; use the demo token"
+            )
+        key = _login_key(request, req.email)
+        now = time.monotonic()
+        recent = [t for t in login_attempts.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
+        if len(recent) >= LOGIN_MAX_ATTEMPTS:
+            raise HTTPException(
+                429, "Too many sign-in attempts; try again in a few minutes"
+            )
+        recent.append(now)
+        login_attempts[key] = recent
+        try:
+            if login_factory is not None:
+                data = await login_factory(req.email.strip(), req.password)
+            else:
+                client = AssetFlow(s.assetflow_url, "")
+                try:
+                    data = await client.login(req.email.strip(), req.password)
+                finally:
+                    await client.close()
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in {400, 401, 403}:
+                raise HTTPException(401, "Invalid email or password") from None
+            raise HTTPException(502, "AssetFlow rejected the operation") from None
+        except ScopeError:
+            raise HTTPException(502, "AssetFlow rejected the operation") from None
+        token = data.get("token") if isinstance(data, dict) else None
+        if not isinstance(token, str) or not token:
+            raise HTTPException(502, "AssetFlow rejected the operation")
+        api = api_factory(token) if api_factory else AssetFlow(s.assetflow_url, token)
+        try:
+            me = await api.me()
+        except httpx.HTTPStatusError:
+            raise HTTPException(502, "AssetFlow rejected the operation") from None
+        finally:
+            await api.close()
+        if me.get("role") not in {"ADMIN", "ASSET_MANAGER"}:
+            raise HTTPException(403, "Manager access required")
+        login_attempts.pop(key, None)
+        return {
+            "token": token,
+            "user": {k: me.get(k) for k in ("id", "name", "email", "role")},
+        }
 
     @app.exception_handler(KeyError)
     async def missing(_, exc):

@@ -12,26 +12,19 @@ Evidence-grounded audit investigations with **official MCP**, **PostgreSQL full-
 
 The deployed live instance is **https://auditlens-pi.vercel.app/** (also reachable at https://www.bhaveshsabnani.tech/auditlens/): `COPILOT_MODE=live`, real DeepSeek chat (`deepseek-flash`) + Gemini embeddings, read-only against the deployed AssetFlow audit data. One investigation takes about 35–40 s and costs roughly USD 0.002. The same test values are shown inside the app, in the **"If you want to test it"** card below the Investigate form, with a **Use these test values** button that fills the cycle, item and question fields.
 
-**Step 1 — get an AssetFlow bearer token.** The token field expects an existing **ADMIN or ASSET_MANAGER** AssetFlow JWT (the hint under the field reads *Current ADMIN or ASSET_MANAGER permissions required*). Sign in with the seeded demo manager account on the deployed AssetFlow API and copy the `token` from the response:
+**Step 1 — sign in.** In `01 / Connect` enter the seeded demo manager account **`manager@assetflow.com`** / **`password123`** and click **Sign in & load**. The AuditLens service exchanges those credentials for an AssetFlow JWT server-side (`POST /api/session`), checks that the account is an existing **ADMIN** or **ASSET_MANAGER**, and returns only the token, which the page keeps in memory (no cookie, nothing stored). An existing bearer token can still be pasted under *Use an existing bearer token instead*. Bad credentials return a generic 401 and repeated attempts are throttled (8 per 5 minutes).
 
-```bash
-curl -s https://www.bhaveshsabnani.tech/assetflow/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"manager@assetflow.com","password":"password123"}'
-```
-
-**Step 2 — fill the form with these values** (`01 / Connect` → `02 / Investigate`):
+**Step 2 — fill the form with these values** (`02 / Investigate`):
 
 | Field | Value |
 |---|---|
-| AssetFlow bearer token | the `token` from step 1 (placeholder: *Existing manager JWT*) |
 | Audit cycle ID | `cmy1arlbl000508l2dzmdxy67` — "Q4 2026 IT Asset Verification" (OPEN, department IT, jurisdiction IN-RJ) |
 | Audit item ID | `cmy1arloe000608l2vs99qm6o` — AF-0007 Chair, already marked VERIFIED and ALLOCATED |
 | Investigation question | `Investigate missing asset transfer custody evidence and human approval policy.` |
 
-Then click **Gather evidence →**. The prefilled `demo-cycle` / `demo-item` values only exist in the local zero-cost demo mode; in live mode use the real IDs above (list current ones with `GET /api/audits` and `GET /api/audits/<cycleId>/items` on the same AssetFlow API).
+(The **Use these test values** button fills all three.) Then click **Gather evidence →**. The prefilled `demo-cycle` / `demo-item` values only exist in the local zero-cost demo mode; in live mode use the real IDs above (list current ones with `GET /api/audits` and `GET /api/audits/<cycleId>/items` on the same AssetFlow API).
 
-**Step 3 — what a working run returns** (checked on the live deployment, 2026-12-24): state `AWAITING_REVIEW`, category `clean`, result `VERIFIED`, confidence 0.86, evidence `E1–E5`, policy clause `AF-01.2`, 1 generation call (2,958 input / 1,200 output tokens, chat cost ≈ USD 0.0023, elapsed ≈ 35 s). Read the evidence and clause quotes, write a review note, then click **Approve & apply mark** or **Reject proposal**. **Load my investigations** lists earlier proposals made with the same token.
+**Step 3 — what a working run returns** (checked on the live deployment, 2026-12-24): state `AWAITING_REVIEW`, category `clean`, result `VERIFIED`, confidence 0.86, evidence `E1–E5`, policy clause `AF-01.2`, 1 generation call (2,958 input / 1,200 output tokens, chat cost ≈ USD 0.0023, elapsed ≈ 35 s). Read the evidence and clause quotes, write a review note, then click **Approve & apply mark** or **Reject proposal**. **Refresh investigations** lists earlier proposals made by the same account.
 
 To see the refusal gate instead, run the same question on cycle `cmy1aq0o6000208l5gkenmsy4` ("Q1 2027 IT Asset Verification") with item `cmy1aq11a000308l5bdee8xqe` (AF-0007 Chair, still `PENDING`): the service returns a structured `insufficient_evidence` refusal instead of inventing a mark.
 
@@ -136,7 +129,7 @@ These images were captured from the real review UI in demo mode (in-memory fixtu
    ```bash
    python -m auditlens.ingest --allow-paid-embeddings
    ```
-6. Start the service. The standalone UI accepts the user's existing AssetFlow JWT in memory; the integrated panel reuses AssetFlow's session without manual copying.
+6. Start the service. In live mode the standalone UI signs in with an existing AssetFlow email/password (ADMIN or ASSET_MANAGER) via `POST /api/session`, which forwards the credentials once to AssetFlow `/auth/login` and returns the JWT, kept in page memory only; a pasted bearer token still works. The integrated panel reuses AssetFlow's session without manual copying.
 7. To use the integrated panel, set **`VITE_COPILOT_ENABLED=true`** for an explicitly approved frontend build. Vite already proxies `/copilot-api` to local port 8000. For a deployed frontend add an equivalent **same-origin** proxy to the private copilot service, preserving Authorization, stripping only `/copilot-api`, and allowing a bounded ~100s upstream timeout. No deployment/proxy changes are applied automatically. Default feature flag is off.
 8. Open an **open** audit cycle's items. The opt-in panel is shown only for managers. Clicking investigate may incur model charges; nothing runs automatically when an audit opens. Read all sources, then explicitly approve/reject with a note.
 

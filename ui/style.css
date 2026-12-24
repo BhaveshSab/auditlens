@@ -9,3 +9,4 @@
 .test dd small{font-size:11px;color:#6e7b72;margin-top:3px}
 .test pre{font-size:10px;margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 .test button{margin-top:2px}.test p code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;background:#fff;border:1px solid #dbe4d6;border-radius:4px;padding:1px 4px;overflow-wrap:anywhere}
+.signed{margin:0 0 14px;font-size:13px;line-height:1.5;color:#243c31}.signed b{display:block;font-size:14px}.signed span{display:inline-block;margin-top:5px;font-size:9px;letter-spacing:1px;background:#e0e9da;color:#3c5a45;padding:4px 8px;border-radius:20px}details.alt{margin-top:16px;border-top:1px solid #e5eae1;padding:12px 0 0}details.alt summary{font-size:11px;color:#597d64}details.alt label{margin-top:12px}details.alt button{margin-top:10px}

@@ -30,10 +30,11 @@ const BASE = typeof window !== 'undefined' && window.location.pathname.startsWit
 // "If you want to test it" so a visitor can try the live service without
 // hunting for IDs.
 const TEST = {
+  email: 'manager@assetflow.com',
+  password: 'password123',
   cycle: 'cmy1arlbl000508l2dzmdxy67',
   item: 'cmy1arloe000608l2vs99qm6o',
   question: 'Investigate missing asset transfer custody evidence and human approval policy.',
-  curl: 'curl -s https://www.bhaveshsabnani.tech/assetflow/api/auth/login \\\n  -H "Content-Type: application/json" \\\n  -d \'{"email":"manager@assetflow.com","password":"password123"}\'',
 };
 
 function TestCard({onUse}){
@@ -41,10 +42,8 @@ function TestCard({onUse}){
     <h2>If you want to test it</h2>
     <p className="hint">Live-mode values for the deployed demo data. One run takes about 35–40 s and makes one real DeepSeek call (~USD 0.002).</p>
     <dl className="kv">
-      <dt>AssetFlow bearer token</dt>
-      <dd>An existing <b>ADMIN</b> or <b>ASSET_MANAGER</b> AssetFlow JWT. Sign in with the seeded demo manager account <code>manager@assetflow.com</code> / <code>password123</code> and paste the <code>token</code> from the response:
-        <pre>{TEST.curl}</pre>
-      </dd>
+      <dt>AssetFlow sign-in</dt>
+      <dd>In <b>01 / Connect</b> sign in with the seeded demo manager account <code>{TEST.email}</code> / <code>{TEST.password}</code>. The service exchanges it for an AssetFlow token server-side (API equivalent: <code>POST /api/session</code> with email and password). Only an existing <b>ADMIN</b> or <b>ASSET_MANAGER</b> account is accepted.</dd>
       <dt>Audit cycle ID</dt>
       <dd><code className="val">{TEST.cycle}</code><small>Q4 2026 IT Asset Verification · OPEN · IT · IN-RJ</small></dd>
       <dt>Audit item ID</dt>
@@ -61,6 +60,7 @@ function App(){
  const [token,setToken]=useState(''),[mode,setMode]=useState('loading'),[cycle,setCycle]=useState('demo-cycle'),[item,setItem]=useState('demo-item');
  const [question,setQuestion]=useState('Investigate missing asset transfer custody evidence and human approval policy.'),[rows,setRows]=useState([]),[selected,setSelected]=useState(null),[note,setNote]=useState(''),[error,setError]=useState(''),[stale,setStale]=useState(false),[busy,setBusy]=useState(false);
  const [editCause,setEditCause]=useState(''),[editAction,setEditAction]=useState(''),[demoChanged,setDemoChanged]=useState(false);
+ const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[user,setUser]=useState(null);
  useEffect(()=>{fetch(`${BASE}/health`).then(r=>r.json()).then(x=>setMode(x.mode)).catch(()=>setError('Service unavailable'));},[]);
  async function api(path,body){const r=await fetch(`${BASE}${path}`,{method:body?'POST':'GET',headers:{'Authorization':`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});const x=await r.json();if(!r.ok)throw Error(typeof x.detail==='string'?x.detail:JSON.stringify(x.detail));return x;}
  async function run(fn){setBusy(true);setError('');try{await fn();}catch(e){const message=e.message||'AuditLens failed';setError(message);if(/changed since investigation|evidence changed|reinvestigate/i.test(message))setStale(true);}finally{setBusy(false);}}
@@ -86,13 +86,28 @@ function App(){
    await list();
  }
  async function simulateChange(){await api('/api/demo/change-asset',{});setDemoChanged(true);}
+ async function signIn(){
+   const r=await fetch(`${BASE}/api/session`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email.trim(),password})});
+   const x=await r.json().catch(()=>({}));
+   if(!r.ok)throw Error(typeof x.detail==='string'?x.detail:'Sign-in failed');
+   setToken(x.token);setUser(x.user||{name:'Signed in',role:''});setPassword('');setSelected(null);
+   const fr=await fetch(`${BASE}/api/findings`,{headers:{'Authorization':`Bearer ${x.token}`}});
+   setRows(fr.ok?await fr.json():[]);
+ }
+ function signOut(){setToken('');setUser(null);setRows([]);setSelected(null);setNote('');setError('');setStale(false);}
  const p=selected?.payload,f=p?.finding,t=p?.telemetry;
  const savedEdit=selected?.review?.finding_edit;
  const appliedEdit=selected?.state==='APPLIED'?savedEdit:null;
  return <main><header><div className="brand">AF<span>/</span> AUDITLENS</div><span className="badge">{mode==='demo'?'SYNTHETIC DEMO · NO LIVE LLM':mode.toUpperCase()}</span></header>
  <section className="intro"><div className="eyebrow">EVIDENCE BEFORE INFERENCE</div><h1>Investigate the variance.<br/><em>Keep the human in control.</em></h1><p>Scoped asset history, cited policy clauses, and a reviewable finding. Agents propose. You decide.</p></section>
  {error&&<div role="alert" className="error">{error}</div>}{stale&&<div role="status" className="error">Evidence changed since investigation. Approval was blocked. <button disabled={busy} onClick={()=>run(investigate)}>Investigate again</button></div>}
- <div className="grid"><aside><section className="card"><h2>01 / Connect</h2><label>AssetFlow bearer token<input type="password" autoComplete="off" value={token} onChange={e=>{setToken(e.target.value);setRows([]);setSelected(null);}} placeholder={mode==='demo'?'Enter demo':'Existing manager JWT'}/></label><p className="hint">Kept in memory only. {mode==='demo'?'Use “demo”. All records and decisions are synthetic.':'Current ADMIN or ASSET_MANAGER permissions required.'}</p><button disabled={busy||!token} onClick={()=>run(list)}>Load my investigations</button></section>
+ <div className="grid"><aside><section className="card"><h2>01 / Connect</h2>
+ {mode==='demo'
+  ? <><label>AssetFlow bearer token<input type="password" autoComplete="off" value={token} onChange={e=>{setToken(e.target.value);setRows([]);setSelected(null);}} placeholder="Enter demo"/></label><p className="hint">Kept in memory only. Use “demo”. All records and decisions are synthetic.</p><button disabled={busy||!token} onClick={()=>run(list)}>Load my investigations</button></>
+  : user
+   ? <><p className="signed">Signed in as <b>{user.name}</b><span>{user.role?user.role.replaceAll('_',' '):''}</span></p><div className="actions"><button disabled={busy} onClick={()=>run(list)}>Refresh investigations</button><button disabled={busy} onClick={signOut}>Sign out</button></div><p className="hint">The token is kept in this page's memory only.</p></>
+   : <><label>AssetFlow email<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="manager@assetflow.com"/></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your AssetFlow password"/></label><button className="primary" disabled={busy||!email.trim()||!password} onClick={()=>run(signIn)}>{busy?'Signing in…':'Sign in & load'}</button><p className="hint">Signs in with your existing ADMIN or ASSET_MANAGER AssetFlow account. The token stays in this page's memory only.</p><details className="alt"><summary>Use an existing bearer token instead</summary><label>AssetFlow bearer token<input type="password" autoComplete="off" value={token} onChange={e=>{setToken(e.target.value);setRows([]);setSelected(null);}} placeholder="Existing manager JWT"/></label>{token&&<p className="hint">Token loaded — 02 / Investigate is ready.</p>}<button disabled={busy||!token} onClick={()=>run(list)}>Load my investigations</button></details></>}
+ </section>
  <section className="card"><h2>02 / Investigate</h2><label>Audit cycle ID<input value={cycle} onChange={e=>setCycle(e.target.value)}/></label><label>Audit item ID<input value={item} onChange={e=>setItem(e.target.value)}/></label><label>Investigation question<textarea value={question} maxLength={2000} onChange={e=>setQuestion(e.target.value)}/></label><button className="primary" disabled={busy||!token} onClick={()=>run(investigate)}>{busy?'Working…':'Gather evidence →'}</button></section>
  {mode!=='demo'&&<TestCard onUse={()=>{setCycle(TEST.cycle);setItem(TEST.item);setQuestion(TEST.question);}}/>}
  <section className="card"><h2>Recent investigations</h2>{rows.length===0?<p className="hint">Your investigations will appear here.</p>:rows.map(r=><button className="row" key={r.id} disabled={busy} onClick={()=>run(async()=>{selectFinding(await api(`/api/findings/${r.id}`));})}>{r.id.slice(0,8)} <span>{r.state}</span></button>)}</section></aside>
