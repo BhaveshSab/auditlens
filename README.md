@@ -8,6 +8,33 @@ Evidence-grounded audit investigations with **official MCP**, **PostgreSQL full-
 
 **▶ [Watch the AuditLens walkthrough (3 min 01 s)](https://bhaveshsab.github.io/auditlens/demo/)** — live run with real DeepSeek calls on synthetic records: connect, investigate, claims and quote checks, cost and latency, evidence trail, human edit and approve, reject, the refusal gate, and the stale-evidence 409 guard. It closes with an **Under the hood** slide on idempotent receipts, hybrid FTS + pgvector RRF retrieval, Redis concurrency / rate / spend caps, schema-guarded retries with provider failover, and the 50-case single vs. multi-agent vs. no-retrieval ablation.
 
+## If you want to test it
+
+The deployed live instance is **https://auditlens-pi.vercel.app/** (also reachable at https://www.bhaveshsabnani.tech/auditlens/): `COPILOT_MODE=live`, real DeepSeek chat (`deepseek-flash`) + Gemini embeddings, read-only against the deployed AssetFlow audit data. One investigation takes about 35–40 s and costs roughly USD 0.002.
+
+**Step 1 — get an AssetFlow bearer token.** The token field expects an existing **ADMIN or ASSET_MANAGER** AssetFlow JWT (the hint under the field reads *Current ADMIN or ASSET_MANAGER permissions required*). Sign in with the seeded demo manager account on the deployed AssetFlow API and copy the `token` from the response:
+
+```bash
+curl -s https://www.bhaveshsabnani.tech/assetflow/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"manager@assetflow.com","password":"password123"}'
+```
+
+**Step 2 — fill the form with these values** (`01 / Connect` → `02 / Investigate`):
+
+| Field | Value |
+|---|---|
+| AssetFlow bearer token | the `token` from step 1 (placeholder: *Existing manager JWT*) |
+| Audit cycle ID | `cmy1arlbl000508l2dzmdxy67` — "Q4 2026 IT Asset Verification" (OPEN, department IT, jurisdiction IN-RJ) |
+| Audit item ID | `cmy1arloe000608l2vs99qm6o` — AF-0007 Chair, already marked VERIFIED and ALLOCATED |
+| Investigation question | `Investigate missing asset transfer custody evidence and human approval policy.` |
+
+Then click **Gather evidence →**. The prefilled `demo-cycle` / `demo-item` values only exist in the local zero-cost demo mode; in live mode use the real IDs above (list current ones with `GET /api/audits` and `GET /api/audits/<cycleId>/items` on the same AssetFlow API).
+
+**Step 3 — what a working run returns** (checked on the live deployment, 2026-12-24): state `AWAITING_REVIEW`, category `clean`, result `VERIFIED`, confidence 0.86, evidence `E1–E5`, policy clause `AF-01.2`, 1 generation call (2,958 input / 1,200 output tokens, chat cost ≈ USD 0.0023, elapsed ≈ 35 s). Read the evidence and clause quotes, write a review note, then click **Approve & apply mark** or **Reject proposal**. **Load my investigations** lists earlier proposals made with the same token.
+
+To see the refusal gate instead, run the same question on cycle `cmy1aq0o6000208l5gkenmsy4` ("Q1 2027 IT Asset Verification") with item `cmy1aq11a000308l5bdee8xqe` (AF-0007 Chair, still `PENDING`): the service returns a structured `insufficient_evidence` refusal instead of inventing a mark.
+
 ## Delivery and verification status
 
 - **Implemented locally:** refusal gate, claim-level citation verification, 62 synthetic evaluation cases, digest-based stale-evidence checks, Redis-backed concurrency/rate limits and daily spend reservations (chat + embeddings), strict provider JSON schema output with Pydantic validation retained, input-field allow-listing, and review UI support. Evidence quotes use a JSON-aware matcher: the same fields and values in another key order, spacing or a fragment are accepted; changed values, wrong field/value pairings and paraphrases are rejected. Policy quotes allow whitespace differences only. The shared finding prompt treats a recorded `VERIFIED` result with no conflicting record as `clean` plus human confirmation of physical presence. Per-investigation call budget is 8, and evaluation error traces keep a short error message. The review UI shows structured refusal reasons, a per-investigation cost/latency panel from stored usage traces, optional reviewer edits stored beside the model draft, and a demo stale-evidence drill. The standalone demo uses a 27-clause realistic company-style corpus (`corpus/company_policies.json`); the 67-clause synthetic corpus (including 2 malicious clauses for policy-injection tests) is the evaluation set.

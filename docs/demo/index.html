@@ -20,6 +20,19 @@
              box-shadow: 0 18px 50px rgba(0,0,0,.55); border: 1px solid #1f2937; }
   video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; }
   .hint { margin-top: 14px; color: #7d8ea3; font-size: 13px; }
+  .test { width: 100%; max-width: 1180px; margin-top: 22px; background: #111827; border: 1px solid #1f2937;
+          border-radius: 14px; padding: 22px 26px 24px; }
+  .test h2 { margin: 0 0 6px; font-size: 20px; font-weight: 700; }
+  .test p { margin: 8px 0; color: #b6c4d4; font-size: 14px; line-height: 1.5; }
+  .test a { color: #9ecbff; text-decoration: none; }
+  .test a:hover { text-decoration: underline; }
+  .test table { width: 100%; border-collapse: collapse; margin: 12px 0 6px; font-size: 14px; }
+  .test th, .test td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #1f2937; vertical-align: top; }
+  .test th { width: 210px; color: #9fb0c3; font-weight: 600; }
+  .test code, .test pre { font-family: Consolas, "SF Mono", Menlo, monospace; font-size: 13px; color: #e6edf3; }
+  .test code { background: #0b0f17; border: 1px solid #1f2937; border-radius: 6px; padding: 1px 6px; }
+  .test pre { background: #0b0f17; border: 1px solid #1f2937; border-radius: 8px; padding: 10px 12px; overflow-x: auto; margin: 8px 0; }
+  .test .note { color: #7d8ea3; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -40,5 +53,24 @@
     </video>
   </div>
   <p class="hint">Click play to start. Press <b>F</b> for fullscreen once the video has focus.</p>
+
+  <section class="test">
+    <h2>If you want to test it</h2>
+    <p>Open the deployed live app: <a href="https://auditlens-pi.vercel.app/" target="_blank" rel="noopener">https://auditlens-pi.vercel.app/</a>
+       (also at <a href="https://www.bhaveshsabnani.tech/auditlens/" target="_blank" rel="noopener">bhaveshsabnani.tech/auditlens</a>).
+       It runs in live mode with real DeepSeek calls on the demo AssetFlow audit data; one run takes about 35–40 s.</p>
+    <table>
+      <tr><th>AssetFlow bearer token</th><td>An existing <b>ADMIN</b> or <b>ASSET_MANAGER</b> AssetFlow JWT (the field hint reads <i>Current ADMIN or ASSET_MANAGER permissions required</i>). Get one with the seeded demo manager account:
+<pre>curl -s https://www.bhaveshsabnani.tech/assetflow/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"manager@assetflow.com","password":"password123"}'</pre>
+        Copy the <code>token</code> value from the response and paste it into the token field.</td></tr>
+      <tr><th>Audit cycle ID</th><td><code>cmy1arlbl000508l2dzmdxy67</code> — "Q4 2026 IT Asset Verification" (OPEN, department IT, jurisdiction IN-RJ)</td></tr>
+      <tr><th>Audit item ID</th><td><code>cmy1arloe000608l2vs99qm6o</code> — AF-0007 Chair, already marked VERIFIED and ALLOCATED</td></tr>
+      <tr><th>Investigation question</th><td><code>Investigate missing asset transfer custody evidence and human approval policy.</code></td></tr>
+    </table>
+    <p>Click <b>Gather evidence →</b>. A working run returns state <code>AWAITING_REVIEW</code>, category <code>clean</code>, result <code>VERIFIED</code>, confidence 0.86, evidence E1–E5 and policy clause AF-01.2 (1 generation call, ≈ 2,958 input / 1,200 output tokens, ≈ USD 0.0023). Then read the quotes, write a review note and click <b>Approve &amp; apply mark</b> or <b>Reject proposal</b>.</p>
+    <p class="note">The prefilled <code>demo-cycle</code> / <code>demo-item</code> values belong to the local zero-cost demo mode; in live mode use the IDs above. To see the refusal gate instead, use cycle <code>cmy1aq0o6000208l5gkenmsy4</code> with item <code>cmy1aq11a000308l5bdee8xqe</code> (AF-0007 Chair, still PENDING): the service returns a structured <code>insufficient_evidence</code> refusal instead of inventing a mark.</p>
+  </section>
 </body>
 </html>
