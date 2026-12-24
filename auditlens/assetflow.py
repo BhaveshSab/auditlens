@@ -61,8 +61,26 @@ class AssetFlow:
     async def close(self):
         await self.http.aclose()
 
+    @staticmethod
+    def _same_site(origin: httpx.URL, target: httpx.URL) -> bool:
+        """True only for scheme/host/port identical apart from a leading www."""
+        def norm(u: httpx.URL):
+            return (u.scheme.lower(), u.host.lower().removeprefix("www."), u.port)
+
+        return bool(target.host) and norm(origin) == norm(target)
+
     async def request(self, method, path, **kwargs):
         r = await self.http.request(method, path, **kwargs)
+        # A deployment gateway may redirect the apex host to its www alias
+        # (308). Follow only same-site redirects so the bearer token is never
+        # sent to another host; anything else stays a visible HTTP error.
+        for _ in range(3):
+            if not r.is_redirect:
+                break
+            target = r.url.join(r.headers.get("location", ""))
+            if not self._same_site(r.url, target):
+                break
+            r = await self.http.request(method, target, **kwargs)
         r.raise_for_status()
         if len(r.content) > 1_000_000:
             raise ScopeError("Upstream response exceeds budget")
